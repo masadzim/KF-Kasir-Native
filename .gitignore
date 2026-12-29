@@ -7,11 +7,18 @@
 /captures
 .externalNativeBuild
 .cxx
-local.properties
 
 # Release signing (lokal)
 *.jks
+*.keystore
 keystore.properties
+key.properties
+
+# Secrets & kredensial lokal
+.env*
+google-services.json
+*.pem
+*.key
 
 # Android build output
 app/build/
