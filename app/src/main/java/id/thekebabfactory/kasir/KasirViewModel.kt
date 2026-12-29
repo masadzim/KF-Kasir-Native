@@ -28,12 +28,14 @@ import id.thekebabfactory.kasir.data.ToastMsg
 import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.data.VariantOption
 import id.thekebabfactory.kasir.print.PrinterManager
+import id.thekebabfactory.kasir.util.arr
 import id.thekebabfactory.kasir.util.bool
 import id.thekebabfactory.kasir.util.filterTransactions
 import id.thekebabfactory.kasir.util.fmtR
 import id.thekebabfactory.kasir.util.formatDate
 import id.thekebabfactory.kasir.util.formatTime
 import id.thekebabfactory.kasir.util.generateOrderId
+import id.thekebabfactory.kasir.util.mergeTransactions
 import id.thekebabfactory.kasir.util.obj
 import id.thekebabfactory.kasir.util.parseIdDate
 import id.thekebabfactory.kasir.util.parseIsoTimestamp
@@ -63,7 +65,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var isOnline by mutableStateOf(true)
         private set
-    var baseUrl by mutableStateOf(prefs.baseUrl)
+    var branches by mutableStateOf<List<Branch>>(emptyList())
         private set
 
     // ── Menu / POS ──────────────────────────────────────────────
@@ -81,7 +83,16 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     // ── Transaksi / laporan ─────────────────────────────────────
+    /** Gabungan transaksi server + lokal belum sync (untuk Riwayat/Laporan). */
     var transactions by mutableStateOf<List<Transaction>>(emptyList())
+        private set
+    private var localTransactions: List<Transaction> = emptyList()
+    private var serverTransactions: List<Transaction> = emptyList()
+    var historyLoading by mutableStateOf(false)
+        private set
+    var historyError by mutableStateOf<String?>(null)
+        private set
+    var historyLastSync by mutableStateOf("")
         private set
     var activeFilter by mutableStateOf(TimeFilter.TODAY)
     var customFromMillis by mutableStateOf<Long?>(null)
@@ -145,7 +156,8 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         PrinterManager.init(app)
-        transactions = prefs.loadTransactions()
+        localTransactions = prefs.loadTransactions()
+        recomputeTransactions()
         val caps = connectivityManager.activeNetwork?.let {
             connectivityManager.getNetworkCapabilities(it)
         }
@@ -177,6 +189,30 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showSimpleDialog(title: String, message: String) {
         dialog = DialogSpec(title = title, message = message)
+    }
+
+    private fun recomputeTransactions() {
+        transactions = mergeTransactions(localTransactions, serverTransactions)
+    }
+
+    private fun saveLocalTransactions() {
+        prefs.saveTransactions(localTransactions)
+        recomputeTransactions()
+    }
+
+    /** Cabang sesi, atau cabang default Bajang/cabang pertama dari getCabang. */
+    private suspend fun effectiveCabangId(): String? {
+        session?.idCabang?.takeIf { it.isNotBlank() }?.let { return it }
+        if (branches.isEmpty()) {
+            api.get(mapOf("action" to "getCabang")).onSuccess { body ->
+                branches = api.parseBranches(body)
+            }
+        }
+        val fallback = branches.firstOrNull {
+            it.namaCabang.contains("Bajang", ignoreCase = true)
+        } ?: branches.firstOrNull()
+        if (fallback != null && cabangLabel.isBlank()) cabangLabel = fallback.namaCabang
+        return fallback?.idCabang?.takeIf { it.isNotBlank() }
     }
 
     // ── Login (dipakai LoginScreen) ─────────────────────────────
@@ -269,6 +305,10 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         menuError = null
         menuLoading = false
         onlineOrders = emptyList()
+        serverTransactions = emptyList()
+        recomputeTransactions()
+        historyError = null
+        historyLastSync = ""
         onlineBadge = 0
         onlineError = null
         cabangLabel = ""
@@ -277,7 +317,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun bootstrapAfterLogin() {
         viewModelScope.launch { loadMenuSuspend() }
-        viewModelScope.launch { fetchOnlineOrdersSuspend() }
+        viewModelScope.launch { fetchServerHistorySuspend() }
         viewModelScope.launch { sendQueueSuspend() }
         verifySessionAndRefreshIdentity()
     }
@@ -313,18 +353,14 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
 
-            val cabangId = updated.idCabang
-            if (!cabangId.isNullOrBlank()) {
-                val cabangBody = api.get(mapOf("action" to "getCabang")).getOrNull()
-                if (cabangBody != null) {
-                    val found = api.parseBranches(cabangBody).firstOrNull { it.idCabang == cabangId }
-                    cabangLabel = found?.namaCabang ?: cabangId
-                } else {
-                    cabangLabel = cabangId
-                }
-            } else {
-                cabangLabel = ""
-            }
+            val cabangBody = api.get(mapOf("action" to "getCabang")).getOrNull()
+            if (cabangBody != null) branches = api.parseBranches(cabangBody)
+            val cabangId = updated.idCabang?.takeIf { it.isNotBlank() }
+                ?: (branches.firstOrNull {
+                    it.namaCabang.contains("Bajang", ignoreCase = true)
+                } ?: branches.firstOrNull())?.idCabang
+            cabangLabel = branches.firstOrNull { it.idCabang == cabangId }?.namaCabang
+                ?: cabangId.orEmpty()
 
             if (session != null) {
                 session = updated
@@ -363,7 +399,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 loadMenuSuspend()
-                fetchOnlineOrdersSuspend()
+                fetchServerHistorySuspend()
                 sendQueueSuspend()
             } finally {
                 syncing = false
@@ -464,7 +500,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                 put("pembayaran", if (method == "cash") "Cash" else "QRIS")
                 put("items", itemsStr)
                 put("total", fmtR(total))
-                session?.idCabang?.takeIf { it.isNotBlank() }?.let { put("idCabang", it) }
+                effectiveCabangId()?.let { put("idCabang", it) }
             }
             val dataStr = orderData.toString()
 
@@ -489,13 +525,19 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                 pesanGagal = "Tidak ada koneksi ke server."
             }
 
-            tx = tx.copy(synced = terkirim)
-            transactions = listOf(tx) + transactions
-            prefs.saveTransactions(transactions)
+            tx = tx.copy(
+                synced = terkirim,
+                serverOrderId = if (terkirim) tx.orderId else tx.serverOrderId,
+                sumber = "KASIR",
+                status = if (terkirim) "Selesai" else ""
+            )
+            localTransactions = listOf(tx) + localTransactions
+            saveLocalTransactions()
             cart = emptyList()
 
             if (terkirim) {
                 showToast("Transaksi sukses!")
+                viewModelScope.launch { fetchServerHistorySuspend() }
             } else {
                 val q = prefs.loadQueue().toMutableList()
                 q.add(
@@ -546,22 +588,30 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
             val token = session?.sessionToken ?: ""
             val remaining = ArrayList<QueuedOrder>()
             var sent = 0
+            val cabangId = effectiveCabangId()
             for ((index, item) in q.withIndex()) {
+                val dataKirim = if (!cabangId.isNullOrBlank() &&
+                    !item.data.contains("\"idCabang\"") && item.data.trimEnd().endsWith("}")
+                ) {
+                    item.data.trimEnd().dropLast(1) + ",\"idCabang\":\"$cabangId\"}"
+                } else item.data
                 val body = api.postForm(
-                    mapOf("action" to "newOrderKasir", "sessionToken" to token, "data" to item.data)
+                    mapOf("action" to "newOrderKasir", "sessionToken" to token, "data" to dataKirim)
                 ).getOrNull()
                 if (body != null && body.bool("success")) {
                     sent++
                     val serverId = body.str("orderId")
-                    val txIdx = transactions.indexOfFirst { it.orderId == item.lokalOrderId }
+                    val txIdx = localTransactions.indexOfFirst { it.orderId == item.lokalOrderId }
                     if (txIdx >= 0) {
-                        val old = transactions[txIdx]
+                        val old = localTransactions[txIdx]
                         val updated = old.copy(
                             synced = true,
-                            serverOrderId = serverId.ifEmpty { old.serverOrderId }
+                            serverOrderId = serverId.ifEmpty { old.serverOrderId },
+                            sumber = old.sumber.ifEmpty { "KASIR" },
+                            status = old.status.ifEmpty { "Selesai" }
                         )
-                        transactions = transactions.toMutableList().also { it[txIdx] = updated }
-                        prefs.saveTransactions(transactions)
+                        localTransactions = localTransactions.toMutableList().also { it[txIdx] = updated }
+                        saveLocalTransactions()
                     }
                 } else {
                     remaining.add(item)
@@ -569,7 +619,10 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.saveQueue(remaining + q.drop(index + 1))
             }
             prefs.saveQueue(remaining)
-            if (sent > 0) showToast("$sent order antrean berhasil terkirim ke server.")
+            if (sent > 0) {
+                showToast("$sent order antrean berhasil terkirim ke server.")
+                fetchServerHistorySuspend()
+            }
             if (remaining.isNotEmpty()) showToast("${remaining.size} order masih gagal terkirim, tersimpan di antrean.")
         } finally {
             queueSending = false
@@ -623,7 +676,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                             "catatan",
                             "Pemulihan transaksi kasir ${current.date} ${current.time} (${current.orderId}) yang belum masuk server"
                         )
-                        session?.idCabang?.takeIf { it.isNotBlank() }?.let { put("idCabang", it) }
+                        effectiveCabangId()?.let { put("idCabang", it) }
                     }
                     val body = api.postForm(
                         mapOf(
@@ -635,9 +688,14 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                     if (body != null && body.bool("success")) {
                         sukses++
                         val serverId = body.str("orderId")
-                        transactions = transactions.map {
+                        localTransactions = localTransactions.map {
                             if (it.orderId == current.orderId)
-                                it.copy(synced = true, serverOrderId = serverId.ifEmpty { it.serverOrderId })
+                                it.copy(
+                                    synced = true,
+                                    serverOrderId = serverId.ifEmpty { it.serverOrderId },
+                                    sumber = it.sumber.ifEmpty { "KASIR" },
+                                    status = it.status.ifEmpty { "Selesai" }
+                                )
                             else it
                         }
                     } else {
@@ -648,9 +706,10 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                             break
                         }
                     }
-                    prefs.saveTransactions(transactions)
+                    saveLocalTransactions()
                 }
-                prefs.saveTransactions(transactions)
+                saveLocalTransactions()
+                if (sukses > 0) fetchServerHistorySuspend()
                 dialog = DialogSpec(
                     title = "Pemulihan Selesai",
                     message = "Berhasil terkirim: $sukses\nGagal: $gagal" +
@@ -667,6 +726,45 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
     // ── Riwayat & laporan ───────────────────────────────────────
     fun filteredTransactions(now: Long = System.currentTimeMillis()): List<Transaction> =
         filterTransactions(transactions, activeFilter, customFromMillis, customToMillis, now)
+
+    /** Laporan tidak menghitung order batal, selaras dashboard. */
+    fun reportTransactions(now: Long = System.currentTimeMillis()): List<Transaction> =
+        filteredTransactions(now).filter { !it.status.equals("Batal", ignoreCase = true) }
+
+    fun fetchServerHistory() {
+        viewModelScope.launch { fetchServerHistorySuspend() }
+    }
+
+    private suspend fun fetchServerHistorySuspend() {
+        if (session == null) return
+        historyLoading = true
+        val res = api.get(
+            mapOf(
+                "action" to "getAllOrders",
+                "sessionToken" to (session?.sessionToken ?: ""),
+                "nocache" to System.currentTimeMillis().toString()
+            )
+        )
+        res.onSuccess { body ->
+            if (body.bool("success") || body.arr("orders") != null) {
+                serverTransactions = api.parseServerTransactions(body)
+                recomputeTransactions()
+                val list = api.parseOnlineOrders(body)
+                onlineOrders = list
+                onlineBadge = list.count { it.sumber.uppercase() != "KASIR" && it.status == "Baru" }
+                onlineError = null
+                historyError = null
+                historyLastSync = formatTime(System.currentTimeMillis())
+            } else {
+                historyError = body.str("error").ifEmpty { "Gagal memuat riwayat server." }
+            }
+        }.onFailure {
+            historyError = "Gagal memuat riwayat server. Data lokal tetap ditampilkan."
+            onlineError = "Gagal memuat pesanan."
+        }
+        historyLoading = false
+        onlineLoading = false
+    }
 
     fun setFilter(filter: TimeFilter) {
         activeFilter = filter
@@ -705,8 +803,10 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 return@launch
             }
-            transactions = transactions.filterNot { it == tx }
-            prefs.saveTransactions(transactions)
+            localTransactions = localTransactions.filterNot {
+                it.orderId == tx.orderId || (tx.serverOrderId != null && it.serverOrderId == tx.serverOrderId)
+            }
+            saveLocalTransactions()
             showToast("Transaksi dihapus dengan izin admin")
         }
     }
@@ -719,22 +819,7 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchOnlineOrdersSuspend() {
         onlineLoading = true
         onlineError = null
-        val res = api.get(
-            mapOf(
-                "action" to "getAllOrders",
-                "sessionToken" to (session?.sessionToken ?: ""),
-                "nocache" to System.currentTimeMillis().toString()
-            )
-        )
-        res.onSuccess { body ->
-            val list = api.parseOnlineOrders(body)
-            onlineOrders = list
-            onlineBadge = list.count { it.sumber.uppercase() != "KASIR" && it.status == "Baru" }
-            onlineError = null
-        }.onFailure {
-            onlineError = "Gagal memuat pesanan."
-        }
-        onlineLoading = false
+        fetchServerHistorySuspend()
     }
 
     fun onlineSections(now: Long = System.currentTimeMillis()): Pair<List<OnlineOrder>, List<OnlineOrder>> {
@@ -766,10 +851,14 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
             payMethod = "online",
             customerName = o.nama,
             synced = true,
-            serverOrderId = o.orderId
+            serverOrderId = o.orderId,
+            sumber = o.sumber.uppercase(),
+            status = o.status
         )
-        transactions = listOf(tx) + transactions
-        prefs.saveTransactions(transactions)
+        if (localTransactions.none { it.orderId == o.orderId || it.serverOrderId == o.orderId }) {
+            localTransactions = listOf(tx) + localTransactions
+            saveLocalTransactions()
+        }
         emitPrint(tx, o.nama, o.noWA)
         showToast("Pesanan ${o.orderId} diproses")
     }
@@ -781,15 +870,4 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         showToast("Pengaturan struk disimpan!")
     }
 
-    fun saveBaseUrl(raw: String): Boolean {
-        val url = raw.trim().trimEnd('/')
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            showToast("URL server tidak valid")
-            return false
-        }
-        prefs.baseUrl = url
-        baseUrl = prefs.baseUrl
-        showToast("URL server disimpan!")
-        return true
-    }
 }

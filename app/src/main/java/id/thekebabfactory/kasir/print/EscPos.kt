@@ -3,10 +3,13 @@ package id.thekebabfactory.kasir.print
 import id.thekebabfactory.kasir.data.PaymentMethodLabel
 import id.thekebabfactory.kasir.data.StrukSettings
 import id.thekebabfactory.kasir.data.Transaction
+import id.thekebabfactory.kasir.util.fmtR
 import java.io.ByteArrayOutputStream
 
 /**
- * Generator perintah ESC/POS 58mm (32 kolom), port langsung dari buildEscPos() PWA.
+ * Generator perintah ESC/POS full paper.
+ * Default 58mm = 32 kolom Font A / area cetak 384 dot; 80mm = 48 kolom / 576 dot.
+ * Margin kiri dan area cetak diatur eksplisit agar teks memenuhi lebar kertas.
  */
 object EscPos {
     const val COLS = 32
@@ -22,7 +25,28 @@ object EscPos {
     fun footerLines(footer: String): List<String> =
         footer.replace("\\n", "\n").split("\n")
 
-    fun build(tx: Transaction, cName: String, cWA: String, s: StrukSettings): ByteArray {
+    fun wrapText(text: String, cols: Int = COLS): List<String> {
+        val out = ArrayList<String>()
+        for (paragraph in text.replace("\\n", "\n").split("\n")) {
+            if (paragraph.isEmpty()) { out.add(""); continue }
+            var rest = paragraph.trim()
+            while (rest.length > cols) {
+                val cut = rest.lastIndexOf(' ', cols).takeIf { it > cols / 2 } ?: cols
+                out.add(rest.substring(0, cut).trimEnd())
+                rest = rest.substring(cut).trimStart()
+            }
+            out.add(rest)
+        }
+        return out
+    }
+
+    fun build(
+        tx: Transaction,
+        cName: String,
+        cWA: String,
+        s: StrukSettings,
+        cols: Int = COLS
+    ): ByteArray {
         val out = ByteArrayOutputStream()
 
         fun cmd(vararg b: Int) {
@@ -33,20 +57,23 @@ object EscPos {
             out.write((v + "\n").toByteArray(Charsets.UTF_8))
         }
 
-        fun sep() = txt("-".repeat(COLS))
-        fun dsp() = txt("=".repeat(COLS))
+        fun sep() = txt("-".repeat(cols))
+        fun dsp() = txt("=".repeat(cols))
 
         val met = PaymentMethodLabel(tx.payMethod)
 
-        // Header
+        // Header full paper: reset, margin kiri 0, area cetak selebar kertas.
         cmd(0x1B, 0x40)
+        cmd(0x1D, 0x4C, 0x00, 0x00) // GS L: left margin 0
+        val printWidthDots = if (cols >= 48) 576 else 384
+        cmd(0x1D, 0x57, printWidthDots and 0xFF, (printWidthDots shr 8) and 0xFF) // GS W
+        cmd(0x1B, 0x33, 28) // line spacing rapat terbaca
         cmd(0x1B, 0x61, 0x01)
         cmd(0x1B, 0x45, 0x01)
         cmd(0x1D, 0x21, 0x11)
-        txt(s.namaToko)
+        wrapText(s.namaToko, cols / 2).forEach { txt(it) }
         cmd(0x1D, 0x21, 0x00)
-        txt("Jl. Raya Bajang (Timur Qoni')")
-        txt("Bajang, Mlarak, Ponorogo 63472")
+        wrapText(s.alamat, cols).forEach { txt(it) }
         txt(s.website.ifEmpty { "thekebabfactory.biz.id" })
         txt("WA: " + s.wa)
         cmd(0x1B, 0x45, 0x00)
@@ -62,10 +89,10 @@ object EscPos {
         sep()
 
         tx.items.forEach { item ->
-            val nm = item.name.substring(0, minOf(item.name.length, COLS - 7))
-            val hs = feeLabel(item.price)
+            val subtotal = fmtR(item.price * item.qty)
             cmd(0x1B, 0x45, 0x01)
-            txt(padLR("${item.qty}x $nm", hs))
+            wrapText("${item.qty}x ${item.name}", cols).forEach { txt(it) }
+            txt(padLR("  ${item.qty} x ${fmtR(item.price)}", subtotal, cols))
             cmd(0x1B, 0x45, 0x00)
             if (item.daging.isNotEmpty() && item.daging != "Online" && item.daging != "-") {
                 txt("  " + item.daging)
@@ -75,11 +102,11 @@ object EscPos {
 
         sep()
         cmd(0x1B, 0x45, 0x01)
-        txt(padLR("TOTAL", feeLabel(tx.total)))
+        txt(padLR("TOTAL", fmtR(tx.total), cols))
         cmd(0x1B, 0x45, 0x00)
         dsp()
         cmd(0x1B, 0x61, 0x01)
-        footerLines(s.footer).forEach { txt(it) }
+        footerLines(s.footer).flatMap { wrapText(it, cols) }.forEach { txt(it) }
         cmd(0x0A)
         cmd(0x0A)
         cmd(0x0A)

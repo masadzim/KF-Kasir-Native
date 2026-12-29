@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,6 +170,41 @@ private fun FilterSection(
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                when {
+                    vm.historyLoading -> "Memuat data server..."
+                    vm.historyError != null -> vm.historyError!!
+                    vm.historyLastSync.isNotEmpty() -> "Data server + lokal · sync ${vm.historyLastSync}"
+                    else -> "Data server + lokal"
+                },
+                fontSize = 11.5.sp,
+                color = if (vm.historyError != null) KfRed else KfMuted,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .clickable(enabled = !vm.historyLoading) { vm.fetchServerHistory() }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = "Refresh riwayat server",
+                    tint = KfOrange,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Refresh", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = KfText)
+            }
+        }
+
         if (vm.activeFilter == TimeFilter.CUSTOM) {
             Spacer(Modifier.height(12.dp))
             Row(
@@ -287,6 +324,7 @@ private fun DateChip(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
+    LaunchedEffect(vm.session?.sessionToken) { vm.fetchServerHistory() }
     var pendingDelete by remember { mutableStateOf<Transaction?>(null) }
     var credTx by remember { mutableStateOf<Transaction?>(null) }
     var adminUser by remember { mutableStateOf("") }
@@ -463,16 +501,29 @@ private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onDelete: () -> Un
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${tx.date} ${tx.time}", fontSize = 11.5.sp, color = KfMuted)
-                if (!tx.synced && tx.payMethod != "online") {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFFEF3C7))
-                            .padding(horizontal = 7.dp, vertical = 1.dp)
-                    ) {
-                        Text("Belum masuk server", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB45309))
-                    }
+                Spacer(Modifier.width(8.dp))
+                val badgeText = when {
+                    tx.status.equals("Batal", ignoreCase = true) -> "Batal"
+                    tx.synced -> listOf("Server", tx.sumber).filter { it.isNotBlank() }.joinToString(" · ")
+                    else -> "Belum masuk server"
+                }
+                val badgeBg = when {
+                    tx.status.equals("Batal", ignoreCase = true) -> Color(0xFFFEE2E2)
+                    tx.synced -> Color(0xFFDCFCE7)
+                    else -> Color(0xFFFEF3C7)
+                }
+                val badgeFg = when {
+                    tx.status.equals("Batal", ignoreCase = true) -> KfRed
+                    tx.synced -> Color(0xFF15803D)
+                    else -> Color(0xFFB45309)
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(badgeBg)
+                        .padding(horizontal = 7.dp, vertical = 1.dp)
+                ) {
+                    Text(badgeText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = badgeFg)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -492,7 +543,7 @@ private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onDelete: () -> Un
                         )
                     }
                 )
-                ThreeDButton(
+                if (!tx.synced) ThreeDButton(
                     text = "Hapus",
                     onClick = onDelete,
                     style = Red3D.copy(radius = 10.dp, depth = 2.5.dp),
@@ -514,6 +565,7 @@ private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onDelete: () -> Un
 
 @Composable
 fun ReportsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
+    LaunchedEffect(vm.session?.sessionToken) { vm.fetchServerHistory() }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -523,7 +575,7 @@ fun ReportsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
         WhiteCard(padding = 20.dp) {
             Column {
                 FilterSection(vm, "Ringkasan")
-                val filtered = vm.filteredTransactions()
+                val filtered = vm.reportTransactions()
                 val total = filtered.sumOf { it.total }
                 Spacer(Modifier.height(4.dp))
                 Surface(

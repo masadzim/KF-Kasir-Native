@@ -113,26 +113,34 @@ fun CartContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = KfText)
+            Text(
+                title,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                color = KfText,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThreeDButton(
                     text = "Reset",
                     onClick = { vm.clearCart() },
                     style = Red3D.copy(radius = 10.dp, depth = 2.5.dp),
-                    fontSize = 12.sp,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                    fontSize = 11.sp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
                     icon = {
                         Icon(
                             Icons.Rounded.Delete,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                 )
                 if (onClose != null) {
                     Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = KfMuted)
                     }
                 }

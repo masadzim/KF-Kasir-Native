@@ -18,11 +18,13 @@ class Prefs(context: Context) {
         coerceInputValues = true
     }
 
-    var baseUrl: String
-        get() = (sp.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL).trimEnd('/')
-        set(value) {
-            sp.edit().putString(KEY_BASE_URL, value.trim().trimEnd('/')).apply()
-        }
+    /** Alamat server internal aplikasi; tidak ditampilkan/diedit dari UI kasir. */
+    val baseUrl: String = DEFAULT_BASE_URL
+
+    init {
+        // Abaikan dan bersihkan alamat server lama yang pernah tersimpan dari UI.
+        if (sp.contains(KEY_BASE_URL)) sp.edit().remove(KEY_BASE_URL).apply()
+    }
 
     fun loadSession(): Session? {
         val raw = sp.getString(KEY_SESSION, null) ?: return null

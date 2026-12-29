@@ -59,7 +59,9 @@ data class Transaction(
     val customerName: String = "",
     val customerWA: String = "",
     val synced: Boolean = false,
-    val serverOrderId: String? = null
+    val serverOrderId: String? = null,
+    val sumber: String = "",
+    val status: String = ""
 )
 
 @Serializable
@@ -132,5 +134,11 @@ fun PaymentMethodLabel(payMethod: String): String = when (payMethod) {
     else -> "ONLINE"
 }
 
-fun capitalizeCategory(cat: String): String =
-    if (cat.isEmpty()) cat else cat.substring(0, 1).uppercase(Locale.ROOT) + cat.substring(1)
+fun capitalizeCategory(cat: String): String {
+    val normalized = cat.trim().lowercase(Locale.ROOT)
+        .removeSuffix(" bid").trim()
+    if (normalized.isEmpty()) return cat
+    return normalized.split(Regex("\\s+")).joinToString(" ") { word ->
+        word.replaceFirstChar { it.uppercase(Locale.ROOT) }
+    }
+}
