@@ -1,6 +1,8 @@
 package id.thekebabfactory.kasir
 
+import id.thekebabfactory.kasir.data.CartItem
 import id.thekebabfactory.kasir.data.Transaction
+import id.thekebabfactory.kasir.data.capitalizeCategory
 import id.thekebabfactory.kasir.data.TimeFilter
 import id.thekebabfactory.kasir.print.EscPos
 import id.thekebabfactory.kasir.util.filterTransactions
@@ -8,6 +10,7 @@ import id.thekebabfactory.kasir.util.fmtR
 import id.thekebabfactory.kasir.util.formatDate
 import id.thekebabfactory.kasir.util.formatThousands
 import id.thekebabfactory.kasir.util.generateOrderId
+import id.thekebabfactory.kasir.util.mergeTransactions
 import id.thekebabfactory.kasir.util.parseIdDate
 import id.thekebabfactory.kasir.util.parseIsoTimestamp
 import id.thekebabfactory.kasir.util.parseRupiah
@@ -138,5 +141,52 @@ class LogicTest {
         assertNotNull(parseIsoTimestamp("2026-12-29T07:00:00.000Z"))
         assertNotNull(parseIsoTimestamp("2026-12-29T07:00:00Z"))
         assertNotNull(parseIsoTimestamp("2026-12-29 07:00:00"))
+    }
+
+    @Test
+    fun mergeTransactions_dedupesServerAndKeepsUnsyncedLocal() {
+        val localSynced = Transaction(
+            orderId = "KF-261228-1111", date = "28/12/2026", time = "20.00",
+            items = listOf(CartItem(name = "Kebab Original", price = 10000, qty = 1)),
+            total = 10000, synced = true, serverOrderId = "KF-261228-1111"
+        )
+        val localPending = Transaction(
+            orderId = "KF-261229-2222", date = "29/12/2026", time = "15.00",
+            total = 15000, synced = false
+        )
+        val serverSame = Transaction(
+            orderId = "KF-261228-1111", date = "28/12/2026", time = "20.01",
+            total = 10000, synced = true, serverOrderId = "KF-261228-1111",
+            sumber = "KASIR", status = "Selesai"
+        )
+        val serverYesterday = Transaction(
+            orderId = "KF-261228-3333", date = "28/12/2026", time = "19.00",
+            total = 25000, synced = true, serverOrderId = "KF-261228-3333",
+            sumber = "WHATSAPP", status = "Selesai"
+        )
+        val merged = mergeTransactions(
+            listOf(localSynced, localPending),
+            listOf(serverSame, serverYesterday)
+        )
+        assertEquals(3, merged.size)
+        assertEquals(1, merged.count { it.orderId == "KF-261228-1111" })
+        assertEquals("Kebab Original", merged.first { it.orderId == "KF-261228-1111" }.items[0].name)
+        assertTrue(merged.any { it.orderId == "KF-261229-2222" && !it.synced })
+        assertTrue(merged.any { it.orderId == "KF-261228-3333" })
+    }
+
+    @Test
+    fun capitalizeCategory_removesBidSuffix() {
+        assertEquals("Double", capitalizeCategory("Double Bid"))
+        assertEquals("Triple", capitalizeCategory("triple bid"))
+        assertEquals("Kebab", capitalizeCategory("kebab"))
+    }
+
+    @Test
+    fun escPosWrapText_fullPaperWidth() {
+        val lines = EscPos.wrapText("Jl. Raya Bajang (Timur Qoni'), Bajang, Mlarak, Ponorogo 63472", 32)
+        assertTrue(lines.all { it.length <= 32 })
+        assertTrue(lines.size >= 2)
+        assertEquals(32, EscPos.padLR("TOTAL", "Rp 10.000").length)
     }
 }

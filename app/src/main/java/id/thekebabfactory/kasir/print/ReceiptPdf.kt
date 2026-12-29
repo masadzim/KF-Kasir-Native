@@ -46,7 +46,7 @@ fun Context.findActivity(): Context? {
 object ReceiptPdf {
 
     private const val PAGE_W = 164f // 58mm dalam point (72dpi)
-    private const val PAD_X = 5f
+    private const val PAD_X = 2f // margin minimal: konten memenuhi lebar 58mm
     private const val PAD_TOP = 8f
     private const val PAD_BOTTOM = 10f
     private const val CONTENT_W = PAGE_W - PAD_X * 2
@@ -285,41 +285,42 @@ object ReceiptPdf {
 
         // Logo / maskot default
         if (customLogo != null) {
-            rec.image(customLogo, 52f, 3f)
+            rec.image(customLogo, CONTENT_W * 0.72f, 3f)
         } else {
-            if (mascot != null) rec.image(mascot, 44f, 1f)
-            if (wordmark != null) rec.image(wordmark, 100f, 3f)
+            if (mascot != null) rec.image(mascot, 72f, 1f)
+            if (wordmark != null) rec.image(wordmark, CONTENT_W, 3f)
         }
 
-        rec.textCentered(s.namaToko, 12.5f, bold = true)
-        rec.textCentered(s.alamat, 6.4f, bold = false)
-        rec.textCentered(s.website.ifEmpty { "thekebabfactory.biz.id" }, 6.4f, bold = false)
-        rec.textCentered("WA: ${s.wa}", 7.4f, bold = false, gapAfter = 1f)
+        rec.textCentered(s.namaToko, 13.5f, bold = true)
+        rec.textCentered(s.alamat, 7.4f, bold = false)
+        rec.textCentered(s.website.ifEmpty { "thekebabfactory.biz.id" }, 7.4f, bold = false)
+        rec.textCentered("WA: ${s.wa}", 8.2f, bold = false, gapAfter = 1f)
         rec.separator()
-        rec.row("No:", tx.orderId, 7.6f, bold = false)
-        rec.row("Tgl:", "${tx.date} ${tx.time}", 7.6f, bold = false)
-        if (customerName.isNotEmpty()) rec.row("Nama:", customerName, 7.6f, bold = false)
-        if (customerWA.isNotEmpty()) rec.row("WA:", customerWA, 7.6f, bold = false)
-        rec.row("Bayar:", met, 7.6f, bold = false)
+        rec.row("No:", tx.orderId, 8.6f, bold = false)
+        rec.row("Tgl:", "${tx.date} ${tx.time}", 8.6f, bold = false)
+        if (customerName.isNotEmpty()) rec.row("Nama:", customerName, 8.6f, bold = false)
+        if (customerWA.isNotEmpty()) rec.row("WA:", customerWA, 8.6f, bold = false)
+        rec.row("Bayar:", met, 8.6f, bold = false)
         rec.separator()
 
         tx.items.forEach { item ->
             val sub = item.price * item.qty
-            rec.textLeft(item.name.take(28), 8f, bold = true, gapAfter = 0.2f)
+            rec.textLeft(item.name, 9.2f, bold = true, gapAfter = 0.2f)
             if (item.daging.isNotEmpty() && item.daging != "Online" && item.daging != "-") {
-                rec.textLeft("↳ ${item.daging}", 6.8f, bold = false, indent = 5f)
+                rec.textLeft("↳ ${item.daging}", 7.8f, bold = false, indent = 5f)
             }
             if (item.note.isNotEmpty()) {
-                rec.textLeft("↳ Ket: ${item.note}", 6.8f, bold = false, indent = 5f)
+                rec.textLeft("↳ Ket: ${item.note}", 7.8f, bold = false, indent = 5f)
             }
-            rec.textRight("${item.qty} x ${fmtR(item.price)} = ${fmtR(sub)}", 6.8f, bold = false, gapAfter = 1.6f)
+            rec.row("${item.qty} x ${fmtR(item.price)}", fmtR(sub), 8.2f, bold = false)
+            rec.y += 1.6f
         }
 
         rec.separator()
-        rec.row("TOTAL", fmtR(tx.total), 10.4f, bold = true)
+        rec.row("TOTAL", fmtR(tx.total), 12f, bold = true)
         rec.separator()
         for (line in s.footer.replace("\\n", "\n").split("\n")) {
-            rec.textCentered(line, 6.6f, bold = false)
+            rec.textCentered(line, 7.6f, bold = false)
         }
         rec.y += 4f
         val pageHeight = rec.y + PAD_BOTTOM

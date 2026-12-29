@@ -4,6 +4,9 @@ import id.thekebabfactory.kasir.util.AppJson
 import id.thekebabfactory.kasir.util.arr
 import id.thekebabfactory.kasir.util.long
 import id.thekebabfactory.kasir.util.obj
+import id.thekebabfactory.kasir.util.formatDate
+import id.thekebabfactory.kasir.util.formatTime
+import id.thekebabfactory.kasir.util.parseIsoTimestamp
 import id.thekebabfactory.kasir.util.parseRupiah
 import id.thekebabfactory.kasir.util.str
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +147,64 @@ class Api(private val prefs: Prefs) {
                 sumber = o.str("sumber").ifEmpty { "WEB" },
                 timestamp = o.str("timestamp"),
                 noWA = o.str("noWA")
+            )
+        }
+    }
+
+    /** Ubah respons getAllOrders menjadi transaksi riwayat/laporan. */
+    fun parseServerTransactions(root: JsonObject): List<Transaction> {
+        val arr = root.arr("orders") ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val orderId = o.str("orderId").ifEmpty { o.str("id") }
+            if (orderId.isEmpty()) return@mapNotNull null
+            val tsRaw = o.str("timestamp").ifEmpty { o.str("createdAt") }
+            val ts = parseIsoTimestamp(tsRaw)
+            val tanggalRaw = o.str("tanggal").ifEmpty { o.str("date") }
+            val date = when {
+                ts != null -> formatDate(ts)
+                tanggalRaw.matches(Regex("""\d{4}-\d{2}-\d{2}.*""")) ->
+                    parseIsoTimestamp(tanggalRaw)?.let { formatDate(it) } ?: tanggalRaw
+                else -> tanggalRaw
+            }
+            val time = when {
+                ts != null -> formatTime(ts)
+                else -> o.str("waktu").ifEmpty { o.str("time") }
+            }
+            val total = o.long("total").takeIf { it != 0L }
+                ?: parseRupiah(o.str("totalBayar"))
+            val sumber = o.str("sumber").ifEmpty { "WEB" }.uppercase()
+            val pembayaran = o.str("pembayaran").ifEmpty { o.str("payMethod") }.lowercase()
+            val payMethod = when {
+                pembayaran.contains("qris") -> "qris"
+                pembayaran.contains("cash") || pembayaran.contains("tunai") -> "cash"
+                sumber == "KASIR" -> "cash"
+                else -> "online"
+            }
+            val itemsText = o.arr("items")?.joinToString(", ") { itemEl ->
+                val io = itemEl as? JsonObject
+                if (io == null) itemEl.toString().trim('"')
+                else {
+                    val nama = io.str("nama").ifEmpty { io.str("name") }
+                    val qty = io.long("qty").takeIf { it > 0 } ?: 1L
+                    if (nama.isEmpty()) "" else "${nama}x$qty"
+                }
+            }?.takeIf { it.isNotBlank() } ?: o.str("items")
+            Transaction(
+                orderId = orderId,
+                date = date,
+                time = time,
+                items = if (itemsText.isBlank()) emptyList() else listOf(
+                    CartItem(name = itemsText, price = total, qty = 1, daging = "-")
+                ),
+                total = total,
+                payMethod = payMethod,
+                customerName = o.str("nama").ifEmpty { o.str("customerName") },
+                customerWA = o.str("noWA").ifEmpty { o.str("customerWA") },
+                synced = true,
+                serverOrderId = orderId,
+                sumber = sumber,
+                status = o.str("status")
             )
         }
     }

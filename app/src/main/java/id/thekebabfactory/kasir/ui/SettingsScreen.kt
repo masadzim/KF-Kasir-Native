@@ -165,8 +165,7 @@ fun SettingsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
     var namaToko by remember { mutableStateOf(vm.strukSettings.namaToko) }
     var alamat by remember { mutableStateOf(vm.strukSettings.alamat) }
     var wa by remember { mutableStateOf(vm.strukSettings.wa) }
-    var footer by remember { mutableStateOf(vm.strukSettings.footer.replace("\n", "\\n")) }
-    var baseUrlInput by remember { mutableStateOf(vm.baseUrl) }
+    var footer by remember { mutableStateOf(vm.strukSettings.footer.replace("\\n", "\n")) }
     var showPrinterDialog by remember { mutableStateOf(false) }
 
     val logoBitmap = rememberLogoBitmap(logoData)
@@ -357,7 +356,15 @@ fun SettingsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                 KfTextField(
                     value = footer,
                     onValueChange = { footer = it },
-                    placeholder = "Terima kasih sudah memesan! #KebabFactoryPonorogo"
+                    placeholder = "Terima kasih sudah memesan!\n#KebabFactoryPonorogo",
+                    singleLine = false,
+                    minLines = 2
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Tekan Enter untuk baris baru di struk.",
+                    fontSize = 11.5.sp,
+                    color = KfMuted
                 )
                 Spacer(Modifier.height(16.dp))
                 ThreeDButton(
@@ -371,7 +378,7 @@ fun SettingsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                                 alamat = alamat,
                                 wa = wa,
                                 website = vm.strukSettings.website,
-                                footer = footer.replace("\\n", "\n")
+                                footer = footer.replace("\\n", "\n").trim()
                             )
                         )
                         logoData = finalLogo
@@ -474,43 +481,6 @@ fun SettingsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
-                DividerLine()
-                Spacer(Modifier.height(18.dp))
-
-                SectionTitle(
-                    icon = {
-                        Icon(
-                            Icons.Rounded.Bluetooth,
-                            contentDescription = null,
-                            tint = KfOrange,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    text = "Server",
-                    subtitle = "Alamat server API & halaman login PWA."
-                )
-                Spacer(Modifier.height(12.dp))
-                KfTextField(
-                    value = baseUrlInput,
-                    onValueChange = { baseUrlInput = it },
-                    placeholder = "https://www.thekebabfactory.biz.id",
-                    keyboardType = KeyboardType.Uri
-                )
-                Spacer(Modifier.height(12.dp))
-                ThreeDButton(
-                    text = "Simpan URL Server",
-                    onClick = {
-                        if (vm.saveBaseUrl(baseUrlInput)) {
-                            baseUrlInput = vm.baseUrl
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    style = White3D.copy(radius = 14.dp, depth = 3.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp),
-                    fontSize = 13.5.sp
-                )
-                Spacer(Modifier.height(6.dp))
             }
         }
     }

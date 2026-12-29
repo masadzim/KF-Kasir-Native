@@ -75,15 +75,27 @@ fun PosScreen(vm: KasirViewModel, compact: Boolean, modifier: Modifier = Modifie
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ViewToggle(
+                    gridView = vm.gridView,
+                    onGrid = { vm.gridView = true },
+                    onList = { vm.gridView = false }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 14.dp)
             ) {
                 item {
                     CategoryChip(
@@ -100,14 +112,7 @@ fun PosScreen(vm: KasirViewModel, compact: Boolean, modifier: Modifier = Modifie
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            ViewToggle(
-                gridView = vm.gridView,
-                onGrid = { vm.gridView = true },
-                onList = { vm.gridView = false }
-            )
         }
-
         when {
             vm.menuLoading && vm.products.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -230,7 +235,7 @@ private fun ProductCard(product: Product, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(13.dp)) {
             if (product.badge.isNotEmpty()) {
-                ProductBadge(product.badge)
+                ProductBadge(capitalizeCategory(product.badge))
                 Spacer(Modifier.height(6.dp))
             } else {
                 Spacer(Modifier.height(24.dp))

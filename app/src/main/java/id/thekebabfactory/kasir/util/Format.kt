@@ -156,6 +156,57 @@ fun filterTransactions(
     }
 }
 
+
+/**
+ * Gabung transaksi lokal dan server tanpa duplikat.
+ * Kunci cocok: orderId lokal, orderId server, atau serverOrderId lokal.
+ * Data server menang untuk status/total/tanggal; detail item lokal dipertahankan
+ * karena lebih lengkap untuk cetak ulang. Lokal belum sync tetap tampil.
+ */
+fun mergeTransactions(
+    local: List<Transaction>,
+    server: List<Transaction>
+): List<Transaction> {
+    val localByKey = LinkedHashMap<String, Transaction>()
+    for (tx in local) {
+        if (tx.orderId.isNotBlank()) localByKey.putIfAbsent(tx.orderId, tx)
+        tx.serverOrderId?.takeIf { it.isNotBlank() }?.let { localByKey.putIfAbsent(it, tx) }
+    }
+    val usedLocal = HashSet<Transaction>()
+    val merged = ArrayList<Transaction>()
+    for (srv in server) {
+        val loc = localByKey[srv.orderId]
+            ?: srv.serverOrderId?.let { localByKey[it] }
+        if (loc == null) {
+            merged.add(srv)
+        } else {
+            usedLocal.add(loc)
+            merged.add(
+                srv.copy(
+                    items = loc.items.ifEmpty { srv.items },
+                    payMethod = if (loc.payMethod.isNotBlank() && loc.payMethod != "online") {
+                        loc.payMethod
+                    } else srv.payMethod,
+                    customerName = srv.customerName.ifEmpty { loc.customerName },
+                    customerWA = srv.customerWA.ifEmpty { loc.customerWA },
+                    synced = true,
+                    serverOrderId = srv.orderId
+                )
+            )
+        }
+    }
+    for (tx in local) {
+        if (tx !in usedLocal) merged.add(tx)
+    }
+    return merged.sortedByDescending { tx ->
+        val day = parseIdDate(tx.date)
+        val parts = tx.time.replace(':', '.').split('.')
+        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        day + hour * 3600000L + minute * 60000L
+    }
+}
+
 val AppJson: Json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
