@@ -1,0 +1,143 @@
+name: Build Release APK/AAB
+
+# Rilis + auto-update tanpa Play Store:
+# - push tag vX.Y.Z (harus sama dengan versionName di app/build.gradle.kts), atau
+# - manual dari tab Actions (tag dibuat dari versionName).
+# Hasil: GitHub Release berisi APK, AAB, dan version.json yang dicek aplikasi
+# di releases/latest/download/version.json.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      mandatory:
+        description: 'Update wajib (pengguna tidak bisa menunda)'
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Catatan rilis yang tampil di dialog update'
+        type: string
+        default: ''
+
+permissions:
+  contents: write   # membuat GitHub Release + mengunggah aset
+
+jobs:
+  release:
+    name: Build release
+    runs-on: ubuntu-latest
+    environment: production          # ambil environment secrets yang tersimpan
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Baca versi aplikasi
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          code=$(grep -E 'versionCode[[:space:]]*=' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          name=$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          tag="v${name}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${tag}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} tidak sama dengan versionName ${name} (tag seharusnya ${tag}). Naikkan versi di app/build.gradle.kts dulu."
+            exit 1
+          fi
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      # app/build.gradle.kts membaca KEYSTORE_BASE64 (di-decode jadi .jks),
+      # KEYSTORE_PASSWORD, dan KEYSTORE_ALIAS dari env ini.
+      - name: Build release (APK + AAB)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Siapkan aset rilis + version.json
+        id: assets
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          INPUT_MANDATORY: ${{ inputs.mandatory }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk_src=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          apk_name="KF-Kasir-${TAG}.apk"
+          cp "$apk_src" "dist/${apk_name}"
+          aab_src=$(ls app/build/outputs/bundle/release/*.aab 2>/dev/null | head -1 || true)
+          if [ -n "${aab_src}" ]; then cp "$aab_src" "dist/KF-Kasir-${TAG}.aab"; fi
+          mandatory=false
+          if [ "${INPUT_MANDATORY}" = "true" ] || printf '%s' "${COMMIT_MESSAGE}" | grep -q '\[mandatory\]'; then
+            mandatory=true
+          fi
+          notes="${INPUT_NOTES}"
+          if [ -z "${notes}" ]; then notes="KF Kasir ${TAG}"; fi
+          sha=$(sha256sum "dist/${apk_name}" | cut -d' ' -f1)
+          python3 - "$VERSION_CODE" "$VERSION_NAME" "$apk_name" "$notes" "$mandatory" "$sha" <<'PY'
+          import json, os, sys
+          code, name, apk, notes, mandatory, sha = sys.argv[1:7]
+          data = {
+              "versionCode": int(code),
+              "versionName": name,
+              "apkUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/v{name}/{apk}",
+              "notes": notes,
+              "mandatory": mandatory == "true",
+              "sha256": sha,
+          }
+          open("dist/version.json", "w").write(json.dumps(data, indent=2) + "\n")
+          print(json.dumps(data, indent=2))
+          PY
+          echo "notes=${notes}" >> "$GITHUB_OUTPUT"
+
+      - name: Buat / perbarui GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ steps.assets.outputs.notes }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* \
+              --title "KF Kasir ${TAG}" \
+              --notes "${NOTES}" \
+              --target "${GITHUB_SHA}"
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KF-Kasir-release-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: KF-Kasir-release-aab
+          path: dist/*.aab
+          if-no-files-found: warn

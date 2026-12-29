@@ -6,7 +6,7 @@ Kotlin + Jetpack Compose.
 
 - **Package / applicationId**: `id.thekebabfactory.kasir`
 - **Nama aplikasi**: KF Kasir
-- **Versi**: 1.0.0 (versionCode 1)
+- **Versi**: 1.1.0 (versionCode 2)
 - **Min SDK**: 26 (Android 8.0) · **Target/Compile SDK**: 34 · **Kotlin**: 1.9.24 · **AGP**: 8.5.2
 
 ## Status
@@ -157,3 +157,40 @@ gunakan "Login lewat halaman web" bila verifikasi reCAPTCHA native bermasalah.
   semua/bulanan/rentang khusus), parser timestamp ISO.
 - Uji UI di emulator memakai server mock lokal (`http://10.0.2.2:8765`) untuk login (reCAPTCHA
   tiruan), menu, keranjang, pembayaran, antrean, pesanan online, riwayat, laporan, dan pengaturan.
+
+## Rilis & auto-update (tanpa Play Store)
+
+Aplikasi mengecek update sendiri saat dibuka dan tiap 6 jam: membaca
+`https://github.com/masadzim/KF-Kasir-Native/releases/latest/download/version.json`,
+membandingkan `versionCode` dengan versi terpasang, lalu menampilkan dialog
+update. Pengguna menekan **Update Sekarang**, APK diunduh (checksum sha256
+diverifikasi), dan installer Android dibuka. Sekali saja pengguna perlu
+mengizinkan "install unknown apps" untuk KF Kasir; aplikasi mengarahkan ke
+pengaturan itu bila belum diizinkan. Update bertanda `mandatory` tidak bisa
+ditunda. Offline/gagal cek tidak mengganggu kasir.
+
+Cara merilis versi baru:
+
+1. Naikkan `versionCode` (+1) dan `versionName` di `app/build.gradle.kts`
+   (mis. `3` / `"1.2.0"`), commit, merge ke `main`.
+2. Buat dan push tag yang sama persis dengan versionName:
+
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+
+   Workflow `release.yml` build APK/AAB bertanda tangan, membuat GitHub
+   Release `v1.2.0`, dan mengunggah `KF-Kasir-v1.2.0.apk` + `version.json`.
+   Tag yang tidak cocok dengan versionName membuat workflow gagal.
+3. Alternatif manual: tab **Actions → Build Release APK/AAB → Run workflow**,
+   isi catatan rilis dan centang *mandatory* bila update wajib. Untuk rilis
+   tag, update wajib ditandai dengan `[mandatory]` di pesan commit terakhir.
+
+> **Repo private:** URL `releases/latest/download/...` hanya bisa diakses
+> tanpa login bila repo publik. Selama repo ini private, aplikasi di HP
+> tidak bisa membaca version.json/APK. Pilihan: jadikan repo publik (pastikan
+> tidak ada rahasia di repo — signing tetap di secrets), buat repo rilis
+> publik terpisah, atau sajikan version.json + APK lewat proxy publik
+> (mis. thekebabfactory.biz.id) lalu ubah `UPDATE_JSON_URL` di
+> `update/UpdateManager.kt`. Jangan pernah menaruh token GitHub di aplikasi.
