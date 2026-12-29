@@ -134,9 +134,10 @@ export PATH="$JAVA_HOME/bin:$PATH"
 ./gradlew testDebugUnitTest  # unit test
 ```
 
-Release ditandatangani dengan keystore lokal `kfkasir-release.jks` (alias `kfkasir`, password
-`kfkasir2026`, lihat `app/build.gradle.kts`). **Ganti keystore/password ini sebelum distribusi
-produksi**; file `.jks` sudah dimasukkan ke `.gitignore`.
+Release ditandatangani dengan keystore `kfkasir-release.jks` (alias `kfkasir`).
+Kredensial signing tidak di-commit: diambil dari environment variable
+(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEYSTORE_ALIAS`) saat CI, atau dari `keystore.properties`
+(file lokal, ada di `.gitignore`) untuk build lokal. File `.jks` juga ada di `.gitignore`.
 
 ## Instal & buka di HP
 

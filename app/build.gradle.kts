@@ -1,8 +1,37 @@
+import java.io.File
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// --- Kredensial signing release (tidak di-commit) ---
+// CI/GitHub: environment variable KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEYSTORE_ALIAS
+// Lokal: keystore.properties (gitignored)
+val keystoreProps = Properties()
+val keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+}
+
+fun credential(envName: String, propName: String): String? =
+    System.getenv(envName) ?: keystoreProps.getProperty(propName)
+
+val keystoreBase64: String? = System.getenv("KEYSTORE_BASE64")?.takeIf { it.isNotBlank() }
+val releaseStoreFile: File = if (keystoreBase64 != null) {
+    // CI: base64 secret -> file .jks (gitignored) sebelum signing
+    rootProject.file(".kfkasir-release.jks").also {
+        it.writeBytes(Base64.getDecoder().decode(keystoreBase64))
+    }
+} else {
+    rootProject.file(keystoreProps.getProperty("storeFile") ?: "kfkasir-release.jks")
+}
+val releaseStorePassword = credential("KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = credential("KEYSTORE_ALIAS", "keyAlias")
+val releaseKeyPassword = credential("KEYSTORE_KEY_PASSWORD", "keyPassword") ?: releaseStorePassword
 
 android {
     namespace = "id.thekebabfactory.kasir"
@@ -18,10 +47,10 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file("kfkasir-release.jks")
-            storePassword = "kfkasir2026"
-            keyAlias = "kfkasir"
-            keyPassword = "kfkasir2026"
+            storeFile = releaseStoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
         }
     }
 
