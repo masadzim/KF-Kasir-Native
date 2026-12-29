@@ -1,0 +1,56 @@
+name: Build Release APK/AAB
+
+# Trigger: manual (workflow_dispatch) atau push tag v1.0.0 dst.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build release
+    runs-on: ubuntu-latest
+    environment: production          # ambil environment secrets yang tersimpan
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # app/build.gradle.kts membaca KEYSTORE_BASE64 (di-decode jadi .jks),
+      # KEYSTORE_PASSWORD, dan KEYSTORE_ALIAS dari env ini.
+      - name: Build release (APK + AAB)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KF-Kasir-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: KF-Kasir-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
