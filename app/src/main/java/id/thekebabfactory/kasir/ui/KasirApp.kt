@@ -153,6 +153,7 @@ fun KFKasirRoot(vm: KasirViewModel = viewModel()) {
             MainShell(vm)
         }
         AppDialogHost(vm)
+        UpdateChecker()
         ToastHost(vm.toast) { vm.clearToast(it) }
         WelcomeSplash()
     }
