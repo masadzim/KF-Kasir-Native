@@ -1,0 +1,136 @@
+package id.thekebabfactory.kasir.data
+
+import kotlinx.serialization.Serializable
+import java.util.Locale
+
+@Serializable
+data class Session(
+    val sessionToken: String = "",
+    val userId: String = "",
+    val nama: String = "",
+    val role: String = "",
+    val idCabang: String? = null,
+    val loginAt: String = "",
+    val username: String = ""
+) {
+    val isValid: Boolean
+        get() = sessionToken.isNotBlank() && (role == "kasir" || role == "admin")
+}
+
+@Serializable
+data class VariantOption(
+    val nama: String = "",
+    val hargaTambah: Long = 0
+)
+
+@Serializable
+data class Product(
+    val id: String = "",
+    val name: String = "",
+    val price: Long = 0,
+    val badge: String = "",
+    val category: String = "lainnya",
+    val varian: Map<String, List<VariantOption>> = emptyMap()
+) {
+    val varianTipes: List<String> get() = varian.keys.toList()
+}
+
+@Serializable
+data class CartItem(
+    val id: String = "",
+    val name: String = "",
+    val price: Long = 0,
+    val varianLabel: String = "",
+    val qty: Int = 1,
+    val note: String = "",
+    val daging: String = "-"
+) {
+    val subtotal: Long get() = price * qty
+}
+
+@Serializable
+data class Transaction(
+    val orderId: String = "",
+    val date: String = "",
+    val time: String = "",
+    val items: List<CartItem> = emptyList(),
+    val total: Long = 0,
+    val payMethod: String = "cash",
+    val customerName: String = "",
+    val customerWA: String = "",
+    val synced: Boolean = false,
+    val serverOrderId: String? = null
+)
+
+@Serializable
+data class QueuedOrder(
+    val data: String = "",
+    val lokalOrderId: String = "",
+    val waktu: String = "",
+    val total: Long = 0
+)
+
+@Serializable
+data class StrukSettings(
+    val logo: String = "",
+    val namaToko: String = "THE KEBAB FACTORY",
+    val alamat: String = "Jl. Raya Bajang (Timur Qoni'), Bajang, Mlarak, Ponorogo 63472",
+    val website: String = "thekebabfactory.biz.id",
+    val wa: String = "0856-3099-912",
+    val footer: String = "Terima kasih sudah memesan!\n#KebabFactoryPonorogo"
+)
+
+data class OnlineOrder(
+    val orderId: String = "",
+    val status: String = "",
+    val nama: String = "",
+    val items: String = "",
+    val total: Long = 0,
+    val sumber: String = "WEB",
+    val timestamp: String = "",
+    val noWA: String = ""
+) {
+    val isDone: Boolean get() = status == "Selesai" || status == "Batal"
+}
+
+data class Branch(
+    val idCabang: String = "",
+    val namaCabang: String = "",
+    val alamat: String = ""
+)
+
+enum class TimeFilter(val label: String) {
+    TODAY("Hari Ini"),
+    YESTERDAY("Kemarin"),
+    WEEKLY("Minggu Ini"),
+    MONTHLY("Bulan Ini"),
+    ALL("Semua"),
+    CUSTOM("Tanggal Tertentu")
+}
+
+data class PrintJob(
+    val tx: Transaction,
+    val customerName: String,
+    val customerWA: String,
+    val settings: StrukSettings
+)
+
+data class ToastMsg(val id: Long, val text: String)
+
+data class DialogSpec(
+    val title: String,
+    val message: String,
+    val confirmText: String = "OK",
+    val dismissText: String? = null,
+    val onConfirm: (() -> Unit)? = null,
+    val onDismiss: (() -> Unit)? = null
+)
+
+fun PaymentMethodLabel(payMethod: String): String = when (payMethod) {
+    "cash" -> "TUNAI"
+    "qris" -> "QRIS"
+    else -> "ONLINE"
+}
+
+fun capitalizeCategory(cat: String): String =
+    if (cat.isEmpty()) cat else cat.substring(0, 1).uppercase(Locale.ROOT) + cat.substring(1)

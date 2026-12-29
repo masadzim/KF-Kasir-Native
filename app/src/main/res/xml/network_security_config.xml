@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Server produksi memakai HTTPS; cleartext diizinkan agar URL server lokal (mis. uji coba/LAN) tetap bisa dipakai. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
