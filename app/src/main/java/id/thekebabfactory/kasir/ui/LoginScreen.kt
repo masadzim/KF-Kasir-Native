@@ -64,7 +64,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import id.thekebabfactory.kasir.KasirViewModel
 import id.thekebabfactory.kasir.util.AppJson
 import id.thekebabfactory.kasir.data.Branch
@@ -301,9 +300,7 @@ fun LoginScreen(vm: KasirViewModel) {
     var recaptchaSeq by remember { mutableStateOf(0L) }
     var showWebLogin by remember { mutableStateOf(false) }
     var selectedBranch by remember { mutableStateOf<String?>(null) }
-    var baseUrlText by remember { mutableStateOf(vm.baseUrl()) }
-    var showServerDialog by remember { mutableStateOf(false) }
-    var serverInput by remember { mutableStateOf(baseUrlText) }
+    val baseUrlText = vm.baseUrl()
 
     val logo = rememberAssetImage("kebab_bot.png")
 
@@ -643,16 +640,6 @@ fun LoginScreen(vm: KasirViewModel) {
                                 fontSize = 13.sp,
                                 contentPadding = PaddingValues(vertical = 11.dp)
                             )
-                            Spacer(Modifier.height(10.dp))
-                            TextButton(
-                                onClick = {
-                                    serverInput = baseUrlText
-                                    showServerDialog = true
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Server: $baseUrlText", fontSize = 11.sp, color = KfMuted)
-                            }
                         }
 
                         is LoginStep.Otp -> {
@@ -893,53 +880,6 @@ fun LoginScreen(vm: KasirViewModel) {
         }
     }
 
-    if (showServerDialog) {
-        Dialog(onDismissRequest = { showServerDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White)
-                    .padding(20.dp)
-            ) {
-                Text("Server API", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = KfText)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Alamat server PWA (default https://www.thekebabfactory.biz.id). Login reCAPTCHA juga memakai alamat ini.",
-                    fontSize = 12.sp,
-                    color = KfMuted
-                )
-                Spacer(Modifier.height(12.dp))
-                KfTextField(
-                    value = serverInput,
-                    onValueChange = { serverInput = it },
-                    placeholder = "https://www.thekebabfactory.biz.id",
-                    keyboardType = KeyboardType.Uri
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThreeDButton(
-                        text = "Batal",
-                        onClick = { showServerDialog = false },
-                        modifier = Modifier.weight(1f),
-                        style = White3D,
-                        contentPadding = PaddingValues(vertical = 11.dp)
-                    )
-                    ThreeDButton(
-                        text = "Simpan",
-                        onClick = {
-                            if (vm.saveBaseUrl(serverInput)) {
-                                baseUrlText = serverInput.trim().trimEnd('/')
-                                showServerDialog = false
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 11.dp)
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
