@@ -191,7 +191,7 @@ object ReceiptPdf {
         }
     }
 
-    suspend fun printFallback(
+    suspend fun sharePdf(
         context: Context,
         tx: Transaction,
         customerName: String,

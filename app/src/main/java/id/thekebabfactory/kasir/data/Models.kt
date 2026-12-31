@@ -110,11 +110,14 @@ enum class TimeFilter(val label: String) {
     CUSTOM("Tanggal Tertentu")
 }
 
+enum class ReceiptAction { PRINT, SHARE }
+
 data class PrintJob(
     val tx: Transaction,
     val customerName: String,
     val customerWA: String,
-    val settings: StrukSettings
+    val settings: StrukSettings,
+    val action: ReceiptAction = ReceiptAction.PRINT
 )
 
 data class ToastMsg(val id: Long, val text: String)

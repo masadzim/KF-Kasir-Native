@@ -403,8 +403,9 @@ object PrinterManager {
     }
 
     /**
-     * Cetak struk: pakai printer terhubung bila ada; jika gagal/tidak ada,
-     * jatuh ke dialog Print Android seperti fallback popup di PWA.
+     * Cetak struk fisik ESC/POS langsung ke printer terhubung.
+     * Tidak memakai PrintManager dan tidak jatuh ke Share PDF:
+     * membagikan PDF adalah aksi terpisah (ReceiptPdf.sharePdf).
      */
     suspend fun printReceipt(
         context: Context,
@@ -427,8 +428,13 @@ object PrinterManager {
             if (ok) return Result.success(Unit)
             disconnectInternal()
             _state.value = PrinterState()
+            return Result.failure(
+                IllegalStateException("Printer gagal mencetak. Periksa koneksi printer, atau pakai tombol Share untuk PDF.")
+            )
         }
-        return ReceiptPdf.printFallback(context, tx, customerName, customerWA, settings)
+        return Result.failure(
+            IllegalStateException("Printer belum terhubung. Hubungkan di Pengaturan, atau pakai tombol Share untuk PDF.")
+        )
     }
 }
 
