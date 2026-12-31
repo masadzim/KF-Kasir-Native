@@ -19,6 +19,7 @@ import id.thekebabfactory.kasir.data.DialogSpec
 import id.thekebabfactory.kasir.data.OnlineOrder
 import id.thekebabfactory.kasir.data.Prefs
 import id.thekebabfactory.kasir.data.PrintJob
+import id.thekebabfactory.kasir.data.ReceiptAction
 import id.thekebabfactory.kasir.data.Product
 import id.thekebabfactory.kasir.data.QueuedOrder
 import id.thekebabfactory.kasir.data.Session
@@ -565,13 +566,30 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun emitPrint(tx: Transaction, cName: String, cWA: String) {
-        val job = PrintJob(tx = tx, customerName = cName, customerWA = cWA, settings = strukSettings)
+    private fun emitPrint(
+        tx: Transaction,
+        cName: String,
+        cWA: String,
+        action: ReceiptAction = ReceiptAction.PRINT
+    ) {
+        val job = PrintJob(
+            tx = tx,
+            customerName = cName,
+            customerWA = cWA,
+            settings = strukSettings,
+            action = action
+        )
         viewModelScope.launch { _printJobs.emit(job) }
     }
 
+    /** Cetak fisik ESC/POS lewat PrinterManager. */
     fun reprint(tx: Transaction) {
-        emitPrint(tx, tx.customerName, tx.customerWA)
+        emitPrint(tx, tx.customerName, tx.customerWA, ReceiptAction.PRINT)
+    }
+
+    /** Bagikan/simpan PDF struk 58mm, tanpa PrintManager. */
+    fun shareReceipt(tx: Transaction) {
+        emitPrint(tx, tx.customerName, tx.customerWA, ReceiptAction.SHARE)
     }
 
     // ── Antrean order gagal kirim ───────────────────────────────

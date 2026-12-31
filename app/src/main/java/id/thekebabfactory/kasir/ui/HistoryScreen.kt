@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -371,6 +372,7 @@ fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                             HistoryCard(
                                 tx = tx,
                                 onPrint = { vm.reprint(tx) },
+                                onShare = { vm.shareReceipt(tx) },
                                 onDelete = { pendingDelete = tx }
                             )
                         }
@@ -474,7 +476,7 @@ fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = Color(0xFFF8FAFC),
@@ -538,6 +540,21 @@ private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onDelete: () -> Un
                         Icon(
                             Icons.Rounded.Print,
                             contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                )
+                ThreeDButton(
+                    text = "Share",
+                    onClick = onShare,
+                    style = Orange3D.copy(radius = 10.dp, depth = 2.5.dp),
+                    fontSize = 12.sp,
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = "Bagikan struk PDF",
                             tint = Color.White,
                             modifier = Modifier.size(14.dp)
                         )

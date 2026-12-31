@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.thekebabfactory.kasir.KasirViewModel
+import id.thekebabfactory.kasir.data.ReceiptAction
 import id.thekebabfactory.kasir.print.PrinterManager
+import id.thekebabfactory.kasir.print.ReceiptPdf
 import id.thekebabfactory.kasir.ui.theme.KfBg
 import id.thekebabfactory.kasir.ui.theme.KfBorder
 import id.thekebabfactory.kasir.ui.theme.KfGreen
@@ -129,15 +131,25 @@ fun KFKasirRoot(vm: KasirViewModel = viewModel()) {
 
     LaunchedEffect(Unit) {
         vm.printJobs.collect { job ->
-            val res = PrinterManager.printReceipt(
-                context = context,
-                tx = job.tx,
-                settings = job.settings,
-                customerName = job.customerName,
-                customerWA = job.customerWA
-            )
+            val res = when (job.action) {
+                ReceiptAction.PRINT -> PrinterManager.printReceipt(
+                    context = context,
+                    tx = job.tx,
+                    settings = job.settings,
+                    customerName = job.customerName,
+                    customerWA = job.customerWA
+                )
+                ReceiptAction.SHARE -> ReceiptPdf.sharePdf(
+                    context = context,
+                    tx = job.tx,
+                    settings = job.settings,
+                    customerName = job.customerName,
+                    customerWA = job.customerWA
+                )
+            }
             res.onFailure {
-                vm.showToast("Gagal mencetak struk: ${it.message ?: "tidak diketahui"}")
+                val aksi = if (job.action == ReceiptAction.PRINT) "mencetak" else "membagikan"
+                vm.showToast("Gagal $aksi struk: ${it.message ?: "tidak diketahui"}")
             }
         }
     }
