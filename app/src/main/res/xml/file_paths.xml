@@ -2,4 +2,6 @@
 <paths>
     <!-- APK update yang diunduh UpdateManager ke cacheDir/updates -->
     <cache-path name="updates" path="updates/" />
+    <!-- Struk PDF 58mm yang diekspor langsung ke cacheDir/struk -->
+    <cache-path name="struk" path="struk/" />
 </paths>

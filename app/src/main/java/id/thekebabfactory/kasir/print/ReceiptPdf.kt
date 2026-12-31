@@ -9,14 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.os.Bundle
-import android.os.CancellationSignal
-import android.os.ParcelFileDescriptor
-import android.print.PageRange
-import android.print.PrintAttributes
-import android.print.PrintDocumentAdapter
-import android.print.PrintDocumentInfo
-import android.print.PrintManager
+import android.content.Intent
 import android.util.Base64
 import id.thekebabfactory.kasir.data.PaymentMethodLabel
 import id.thekebabfactory.kasir.data.StrukSettings
@@ -27,7 +20,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
-import java.io.FileOutputStream
+import androidx.core.content.FileProvider
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 fun Context.findActivity(): Context? {
@@ -40,8 +34,10 @@ fun Context.findActivity(): Context? {
 }
 
 /**
- * Fallback cetak struk lewat dialog Print Android (pengganti printViaPopup PWA).
- * Struk digambar ke PDF ukuran kertas thermal 58mm lalu dikirim ke PrintManager.
+ * Fallback struk PDF 58mm full-bleed, diekspor & dibagikan langsung sebagai file.
+ * Sengaja TIDAK lewat PrintManager: "Save as PDF" Android menempatkan struk
+ * 58mm ke halaman A4 sehingga tampak kolom sempit. File hasil ekspor ini
+ * MediaBox-nya tetap 164pt (58mm) x tinggi struk.
  */
 object ReceiptPdf {
 
@@ -209,61 +205,25 @@ object ReceiptPdf {
             val wordmark = if (!customLogo) loadAssetBitmap(context, "logo_wordmark_bw.png") else null
             val pdf = buildPdf(tx, customerName, customerWA, settings, logo, mascot, wordmark)
             val pdfBytes = pdf.bytes
-
-            val pageHeightPt = pdf.heightPt
-            val heightMils = (pageHeightPt / 72f * 1000f).toInt().coerceIn(2000, 14000)
+            val safeId = tx.orderId.ifEmpty { "kasir" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val dir = File(context.cacheDir, "struk").apply { mkdirs() }
+            val file = File(dir, "Struk_$safeId.pdf")
+            file.writeBytes(pdfBytes)
 
             withContext(Dispatchers.Main) {
                 val activity = context.findActivity() ?: context
-                val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                    ?: error("Layanan cetak tidak tersedia")
-                val adapter = object : PrintDocumentAdapter() {
-                    override fun onLayout(
-                        oldAttributes: PrintAttributes?,
-                        newAttributes: PrintAttributes?,
-                        cancellationSignal: CancellationSignal?,
-                        callback: LayoutResultCallback?,
-                        extras: Bundle?
-                    ) {
-                        if (cancellationSignal?.isCanceled == true) {
-                            callback?.onLayoutCancelled()
-                            return
-                        }
-                        val info = PrintDocumentInfo.Builder("struk_${tx.orderId.ifEmpty { "kasir" }}.pdf")
-                            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                            .setPageCount(1)
-                            .build()
-                        callback?.onLayoutFinished(info, true)
-                    }
-
-                    override fun onWrite(
-                        pages: Array<out PageRange>?,
-                        destination: ParcelFileDescriptor?,
-                        cancellationSignal: CancellationSignal?,
-                        callback: WriteResultCallback?
-                    ) {
-                        try {
-                            if (destination != null) {
-                                val out = FileOutputStream(destination.fileDescriptor)
-                                out.write(pdfBytes)
-                                out.flush()
-                            }
-                            callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                        } catch (e: Exception) {
-                            callback?.onWriteFailed(e.message)
-                        } finally {
-                            runCatching { destination?.close() }
-                        }
-                    }
+                val uri = FileProvider.getUriForFile(
+                    activity,
+                    activity.packageName + ".fileprovider",
+                    file
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/pdf"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Struk ${tx.orderId}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val attrs = PrintAttributes.Builder()
-                    .setMediaSize(
-                        PrintAttributes.MediaSize("thermal58", "Thermal 58mm", 2283, heightMils)
-                    )
-                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                    .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
-                    .build()
-                printManager.print("Struk ${tx.orderId}", adapter, attrs)
+                activity.startActivity(Intent.createChooser(intent, "Bagikan / simpan struk PDF"))
             }
             Unit
         }
