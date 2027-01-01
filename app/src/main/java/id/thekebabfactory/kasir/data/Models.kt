@@ -112,6 +112,22 @@ enum class TimeFilter(val label: String) {
 
 enum class ReceiptAction { PRINT, SHARE }
 
+/** Rincian penjualan satu menu pada laporan (qty terjual + jumlah rupiah). */
+data class MenuSalesSummary(
+    val name: String,
+    val qty: Int,
+    val revenue: Long
+)
+
+/** Pekerjaan cetak/bagikan laporan penjualan A4 (thermal untuk Cetak, PDF A4 untuk Share). */
+data class ReportJob(
+    val transactions: List<Transaction>,
+    val periodLabel: String,
+    val settings: StrukSettings,
+    val kasirName: String,
+    val action: ReceiptAction = ReceiptAction.PRINT
+)
+
 data class PrintJob(
     val tx: Transaction,
     val customerName: String,

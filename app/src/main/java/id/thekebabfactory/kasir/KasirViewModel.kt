@@ -20,6 +20,7 @@ import id.thekebabfactory.kasir.data.OnlineOrder
 import id.thekebabfactory.kasir.data.Prefs
 import id.thekebabfactory.kasir.data.PrintJob
 import id.thekebabfactory.kasir.data.ReceiptAction
+import id.thekebabfactory.kasir.data.ReportJob
 import id.thekebabfactory.kasir.data.Product
 import id.thekebabfactory.kasir.data.QueuedOrder
 import id.thekebabfactory.kasir.data.Session
@@ -40,6 +41,7 @@ import id.thekebabfactory.kasir.util.mergeTransactions
 import id.thekebabfactory.kasir.util.obj
 import id.thekebabfactory.kasir.util.parseIdDate
 import id.thekebabfactory.kasir.util.parseIsoTimestamp
+import id.thekebabfactory.kasir.util.reportPeriodLabel
 import id.thekebabfactory.kasir.util.str
 import id.thekebabfactory.kasir.util.todayStart
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -58,6 +60,9 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _printJobs = MutableSharedFlow<PrintJob>(extraBufferCapacity = 16)
     val printJobs = _printJobs.asSharedFlow()
+
+    private val _reportJobs = MutableSharedFlow<ReportJob>(extraBufferCapacity = 16)
+    val reportJobs = _reportJobs.asSharedFlow()
 
     // ── Sesi & koneksi ──────────────────────────────────────────
     var session by mutableStateOf<Session?>(null)
@@ -590,6 +595,23 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
     /** Bagikan/simpan PDF struk 58mm, tanpa PrintManager. */
     fun shareReceipt(tx: Transaction) {
         emitPrint(tx, tx.customerName, tx.customerWA, ReceiptAction.SHARE)
+    }
+
+    /** Cetak laporan penjualan ringkas ke printer thermal ESC/POS. */
+    fun printReport() = emitReport(ReceiptAction.PRINT)
+
+    /** Bagikan/simpan laporan penjualan PDF A4 berkop surat, tanpa PrintManager. */
+    fun shareReport() = emitReport(ReceiptAction.SHARE)
+
+    private fun emitReport(action: ReceiptAction) {
+        val job = ReportJob(
+            transactions = reportTransactions(),
+            periodLabel = reportPeriodLabel(activeFilter, customFromMillis, customToMillis),
+            settings = strukSettings,
+            kasirName = session?.nama?.ifBlank { session?.username ?: "" } ?: "",
+            action = action
+        )
+        viewModelScope.launch { _reportJobs.emit(job) }
     }
 
     // ── Antrean order gagal kirim ───────────────────────────────

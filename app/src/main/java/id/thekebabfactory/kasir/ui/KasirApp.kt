@@ -70,6 +70,8 @@ import id.thekebabfactory.kasir.KasirViewModel
 import id.thekebabfactory.kasir.data.ReceiptAction
 import id.thekebabfactory.kasir.print.PrinterManager
 import id.thekebabfactory.kasir.print.ReceiptPdf
+import id.thekebabfactory.kasir.print.ReportPdf
+import id.thekebabfactory.kasir.util.aggregateMenuSales
 import id.thekebabfactory.kasir.ui.theme.KfBg
 import id.thekebabfactory.kasir.ui.theme.KfBorder
 import id.thekebabfactory.kasir.ui.theme.KfGreen
@@ -150,6 +152,31 @@ fun KFKasirRoot(vm: KasirViewModel = viewModel()) {
             res.onFailure {
                 val aksi = if (job.action == ReceiptAction.PRINT) "mencetak" else "membagikan"
                 vm.showToast("Gagal $aksi struk: ${it.message ?: "tidak diketahui"}")
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        vm.reportJobs.collect { job ->
+            val res = when (job.action) {
+                ReceiptAction.PRINT -> PrinterManager.printReport(
+                    periodLabel = job.periodLabel,
+                    lines = aggregateMenuSales(job.transactions),
+                    totalOmset = job.transactions.sumOf { it.total },
+                    totalNota = job.transactions.size,
+                    settings = job.settings
+                )
+                ReceiptAction.SHARE -> ReportPdf.shareReportPdf(
+                    context = context,
+                    transactions = job.transactions,
+                    periodLabel = job.periodLabel,
+                    settings = job.settings,
+                    kasirName = job.kasirName
+                )
+            }
+            res.onFailure {
+                val aksi = if (job.action == ReceiptAction.PRINT) "mencetak" else "membagikan"
+                vm.showToast("Gagal $aksi laporan: ${it.message ?: "tidak diketahui"}")
             }
         }
     }

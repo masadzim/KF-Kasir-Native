@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,12 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.thekebabfactory.kasir.KasirViewModel
 import id.thekebabfactory.kasir.data.TimeFilter
+import id.thekebabfactory.kasir.data.PaymentMethodLabel
 import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.ui.theme.KfBorder
 import id.thekebabfactory.kasir.ui.theme.KfMuted
 import id.thekebabfactory.kasir.ui.theme.KfOrange
 import id.thekebabfactory.kasir.ui.theme.KfRed
 import id.thekebabfactory.kasir.ui.theme.KfText
+import id.thekebabfactory.kasir.util.aggregateMenuSales
 import id.thekebabfactory.kasir.util.endOfDayMillis
 import id.thekebabfactory.kasir.util.fmtR
 import id.thekebabfactory.kasir.util.formatDate
@@ -327,6 +332,7 @@ private fun DateChip(
 fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(vm.session?.sessionToken) { vm.fetchServerHistory() }
     var pendingDelete by remember { mutableStateOf<Transaction?>(null) }
+    var previewTx by remember { mutableStateOf<Transaction?>(null) }
     var credTx by remember { mutableStateOf<Transaction?>(null) }
     var adminUser by remember { mutableStateOf("") }
     var adminPass by remember { mutableStateOf("") }
@@ -371,6 +377,7 @@ fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                         for (tx in filtered) {
                             HistoryCard(
                                 tx = tx,
+                                onClick = { previewTx = tx },
                                 onPrint = { vm.reprint(tx) },
                                 onShare = { vm.shareReceipt(tx) },
                                 onDelete = { pendingDelete = tx }
@@ -380,6 +387,16 @@ fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    previewTx?.let { tx ->
+        ReceiptPreviewDialog(
+            vm = vm,
+            tx = tx,
+            onDismiss = { previewTx = null },
+            onPrint = { vm.reprint(tx) },
+            onShare = { vm.shareReceipt(tx) }
+        )
     }
 
     pendingDelete?.let { tx ->
@@ -476,12 +493,20 @@ fun HistoryScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryCard(
+    tx: Transaction,
+    onClick: () -> Unit,
+    onPrint: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = Color(0xFFF8FAFC),
         border = BorderStroke(1.dp, KfBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -528,6 +553,12 @@ private fun HistoryCard(tx: Transaction, onPrint: () -> Unit, onShare: () -> Uni
                     Text(badgeText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = badgeFg)
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Ketuk kartu untuk preview struk",
+                fontSize = 10.5.sp,
+                color = KfMuted
+            )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThreeDButton(
@@ -594,6 +625,8 @@ fun ReportsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                 FilterSection(vm, "Ringkasan")
                 val filtered = vm.reportTransactions()
                 val total = filtered.sumOf { it.total }
+                val lines = aggregateMenuSales(filtered)
+                val totalPcs = lines.sumOf { it.qty }
                 Spacer(Modifier.height(4.dp))
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -610,14 +643,342 @@ fun ReportsScreen(vm: KasirViewModel, modifier: Modifier = Modifier) {
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Total Nota: ${filtered.size}",
+                            "Total Nota: ${filtered.size} · Terjual: $totalPcs pcs",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                             color = KfMuted
                         )
                     }
                 }
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThreeDButton(
+                        text = "Cetak",
+                        onClick = { vm.printReport() },
+                        style = Orange3D.copy(radius = 10.dp, depth = 2.5.dp),
+                        fontSize = 12.sp,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                        icon = {
+                            Icon(
+                                Icons.Rounded.Print,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
+                    ThreeDButton(
+                        text = "Share",
+                        onClick = { vm.shareReport() },
+                        style = Orange3D.copy(radius = 10.dp, depth = 2.5.dp),
+                        fontSize = 12.sp,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                        icon = {
+                            Icon(
+                                Icons.Rounded.Share,
+                                contentDescription = "Bagikan laporan PDF A4",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Cetak: laporan ringkas ke printer thermal · Share: laporan PDF A4 berkop surat",
+                    fontSize = 10.5.sp,
+                    color = KfMuted
+                )
+
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "Rincian Terjual per Menu",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    color = KfText
+                )
+                Spacer(Modifier.height(10.dp))
+                if (lines.isEmpty()) {
+                    EmptyState("Belum ada penjualan pada periode ini")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (line in lines) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, KfBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            line.name,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp,
+                                            color = KfText
+                                        )
+                                        Text(
+                                            "${line.qty} pcs terjual",
+                                            fontSize = 11.5.sp,
+                                            color = KfMuted
+                                        )
+                                    }
+                                    Text(
+                                        fmtR(line.revenue),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.5.sp,
+                                        color = KfText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val byPay = filtered.groupBy { PaymentMethodLabel(it.payMethod) }
+                    if (byPay.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "Rincian Pembayaran",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            color = KfText
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for ((label, list) in byPay.entries.sortedByDescending {
+                                it.value.sumOf { tx -> tx.total }
+                            }) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "$label (${list.size} nota)",
+                                        fontSize = 13.sp,
+                                        color = KfText,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        fmtR(list.sumOf { it.total }),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = KfText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+/** Preview struk 58mm dari kartu Riwayat; Cetak/Share sama seperti tombol di kartu. */
+@Composable
+private fun ReceiptPreviewDialog(
+    vm: KasirViewModel,
+    tx: Transaction,
+    onDismiss: () -> Unit,
+    onPrint: () -> Unit,
+    onShare: () -> Unit
+) {
+    val s = vm.strukSettings
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(20.dp),
+        title = {
+            Text(
+                "Preview Struk",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.sp,
+                color = KfText
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFFFFBEB))
+                    .border(1.dp, KfBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    s.namaToko,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    color = KfText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    s.alamat,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    color = KfMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "${s.website.ifEmpty { "thekebabfactory.biz.id" }} · WA: ${s.wa}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    color = KfMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                DividerLine()
+                Spacer(Modifier.height(8.dp))
+                PreviewRow("No", tx.orderId)
+                PreviewRow("Tanggal", "${tx.date} ${tx.time}")
+                if (tx.customerName.isNotEmpty()) PreviewRow("Nama", tx.customerName)
+                if (tx.customerWA.isNotEmpty()) PreviewRow("WA", tx.customerWA)
+                PreviewRow("Bayar", PaymentMethodLabel(tx.payMethod))
+                if (tx.status.isNotEmpty()) PreviewRow("Status", tx.status)
+                Spacer(Modifier.height(8.dp))
+                DividerLine()
+                Spacer(Modifier.height(8.dp))
+                if (tx.items.isEmpty()) {
+                    Text(
+                        "Detail item tidak tersedia untuk transaksi ini.",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        color = KfMuted
+                    )
+                } else {
+                    for (item in tx.items) {
+                        Text(
+                            item.name,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = KfText
+                        )
+                        if (item.daging.isNotEmpty() && item.daging != "Online" && item.daging != "-") {
+                            Text(
+                                "  ${item.daging}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = KfMuted
+                            )
+                        }
+                        if (item.note.isNotEmpty()) {
+                            Text(
+                                "  Ket: ${item.note}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = KfMuted
+                            )
+                        }
+                        PreviewRow(
+                            "${item.qty} x ${fmtR(item.price)}",
+                            fmtR(item.price * item.qty)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                DividerLine()
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "TOTAL",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = KfText,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        fmtR(tx.total),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = KfText
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                DividerLine()
+                Spacer(Modifier.height(8.dp))
+                for (line in s.footer.replace("\\n", "\n").split("\n")) {
+                    Text(
+                        line,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = KfMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThreeDButton(
+                    text = "Cetak",
+                    onClick = onPrint,
+                    style = Orange3D.copy(radius = 10.dp, depth = 2.5.dp),
+                    fontSize = 12.sp,
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Print,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                )
+                ThreeDButton(
+                    text = "Share",
+                    onClick = onShare,
+                    style = Orange3D.copy(radius = 10.dp, depth = 2.5.dp),
+                    fontSize = 12.sp,
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                    icon = {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = "Bagikan struk PDF",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup", color = KfMuted, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun PreviewRow(label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.5.sp,
+            color = KfMuted,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            value,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.5.sp,
+            color = KfText
+        )
     }
 }
