@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import id.thekebabfactory.kasir.data.StrukSettings
+import id.thekebabfactory.kasir.data.MenuSalesSummary
 import id.thekebabfactory.kasir.data.Transaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -413,8 +414,23 @@ object PrinterManager {
         settings: StrukSettings,
         customerName: String,
         customerWA: String
-    ): Result<Unit> {
-        val buf = EscPos.build(tx, customerName, customerWA, settings)
+    ): Result<Unit> = printBytes(EscPos.build(tx, customerName, customerWA, settings))
+
+    /**
+     * Cetak laporan penjualan ringkas ke printer thermal.
+     * Laporan A4 berkop surat adalah jalur Share (ReportPdf.shareReportPdf).
+     */
+    suspend fun printReport(
+        periodLabel: String,
+        lines: List<MenuSalesSummary>,
+        totalOmset: Long,
+        totalNota: Int,
+        settings: StrukSettings
+    ): Result<Unit> = printBytes(
+        EscPos.buildReport(periodLabel, lines, totalOmset, totalNota, settings)
+    )
+
+    private suspend fun printBytes(buf: ByteArray): Result<Unit> {
         val st = _state.value
         if (st.connected) {
             val ok = mutex.withLock {

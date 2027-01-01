@@ -1,5 +1,6 @@
 package id.thekebabfactory.kasir.util
 
+import id.thekebabfactory.kasir.data.MenuSalesSummary
 import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.data.TimeFilter
 import kotlinx.serialization.json.Json
@@ -243,3 +244,56 @@ fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 fun JsonObject.arr(key: String): JsonArray? = this[key] as? JsonArray
 
 fun JsonElement.primitiveText(): String = (this as? JsonPrimitive)?.contentOrNull ?: ""
+
+/**
+ * Rincian terjual per menu dari daftar transaksi laporan.
+ * Nama menu digabung apa adanya (termasuk varian pada nama item server);
+ * urut qty terbanyak, lalu jumlah rupiah terbesar.
+ */
+fun aggregateMenuSales(transactions: List<Transaction>): List<MenuSalesSummary> {
+    val byName = LinkedHashMap<String, MenuSalesSummary>()
+    for (tx in transactions) {
+        for (item in tx.items) {
+            val name = item.name.ifBlank { "Menu" }
+            val prev = byName[name]
+            byName[name] = MenuSalesSummary(
+                name = name,
+                qty = (prev?.qty ?: 0) + item.qty,
+                revenue = (prev?.revenue ?: 0L) + item.price * item.qty
+            )
+        }
+    }
+    return byName.values.sortedWith(
+        compareByDescending<MenuSalesSummary> { it.qty }
+            .thenByDescending { it.revenue }
+            .thenBy { it.name.lowercase(Locale.ROOT) }
+    )
+}
+
+/** Label periode laporan sesuai filter aktif, untuk kop laporan A4/thermal. */
+fun reportPeriodLabel(
+    filter: TimeFilter,
+    fromMillis: Long? = null,
+    toMillis: Long? = null,
+    now: Long = System.currentTimeMillis()
+): String = when (filter) {
+    TimeFilter.TODAY -> "Hari Ini · ${formatDate(now)}"
+    TimeFilter.YESTERDAY -> {
+        val cal = Calendar.getInstance().also {
+            it.timeInMillis = now
+            it.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        "Kemarin · ${formatDate(cal.timeInMillis)}"
+    }
+    TimeFilter.WEEKLY -> "Minggu Ini (7 hari terakhir) · s.d. ${formatDate(now)}"
+    TimeFilter.MONTHLY -> {
+        val bulan = SimpleDateFormat("MMMM yyyy", ID_LOCALE).format(Date(now))
+        "Bulan Ini · $bulan"
+    }
+    TimeFilter.ALL -> "Semua Periode"
+    TimeFilter.CUSTOM -> {
+        val dari = fromMillis?.let { formatDate(it) } ?: "-"
+        val sampai = toMillis?.let { formatDate(it) } ?: "-"
+        "Tanggal Tertentu · $dari s.d. $sampai"
+    }
+}

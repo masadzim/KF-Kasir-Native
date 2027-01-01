@@ -4,4 +4,6 @@
     <cache-path name="updates" path="updates/" />
     <!-- Struk PDF 58mm yang diekspor langsung ke cacheDir/struk -->
     <cache-path name="struk" path="struk/" />
+    <!-- Laporan penjualan PDF A4 yang diekspor langsung ke cacheDir/laporan -->
+    <cache-path name="laporan" path="laporan/" />
 </paths>

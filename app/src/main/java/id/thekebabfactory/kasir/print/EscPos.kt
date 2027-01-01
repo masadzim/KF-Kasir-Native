@@ -2,6 +2,7 @@ package id.thekebabfactory.kasir.print
 
 import id.thekebabfactory.kasir.data.PaymentMethodLabel
 import id.thekebabfactory.kasir.data.StrukSettings
+import id.thekebabfactory.kasir.data.MenuSalesSummary
 import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.util.fmtR
 import java.io.ByteArrayOutputStream
@@ -112,6 +113,65 @@ object EscPos {
         cmd(0x0A)
         cmd(0x1D, 0x56, 0x41, 0x05)
 
+        return out.toByteArray()
+    }
+
+    /**
+     * Laporan penjualan ringkas untuk printer thermal (tombol Cetak di Laporan).
+     * Bentuk A4 berkop surat adalah jalur Share (ReportPdf), bukan jalur ini.
+     */
+    fun buildReport(
+        periodLabel: String,
+        lines: List<MenuSalesSummary>,
+        totalOmset: Long,
+        totalNota: Int,
+        s: StrukSettings,
+        cols: Int = COLS
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        fun cmd(vararg b: Int) { out.write(ByteArray(b.size) { b[it].toByte() }) }
+        fun txt(v: String) { out.write((v + "\n").toByteArray(Charsets.UTF_8)) }
+        fun sep() = txt("-".repeat(cols))
+        fun dsp() = txt("=".repeat(cols))
+
+        cmd(0x1B, 0x40)
+        cmd(0x1D, 0x4C, 0x00, 0x00)
+        val printWidthDots = if (cols >= 48) 576 else 384
+        cmd(0x1D, 0x57, printWidthDots and 0xFF, (printWidthDots shr 8) and 0xFF)
+        cmd(0x1B, 0x33, 28)
+        cmd(0x1B, 0x61, 0x01)
+        cmd(0x1B, 0x45, 0x01)
+        cmd(0x1D, 0x21, 0x11)
+        wrapText(s.namaToko, cols / 2).forEach { txt(it) }
+        cmd(0x1D, 0x21, 0x00)
+        wrapText(s.alamat, cols).forEach { txt(it) }
+        txt(s.website.ifEmpty { "thekebabfactory.biz.id" })
+        txt("WA: " + s.wa)
+        dsp()
+        txt("LAPORAN PENJUALAN")
+        cmd(0x1B, 0x45, 0x00)
+        wrapText(periodLabel, cols).forEach { txt(it) }
+        cmd(0x1B, 0x61, 0x00)
+        sep()
+        if (lines.isEmpty()) {
+            txt("Belum ada penjualan pada periode ini.")
+        } else {
+            lines.forEach { line ->
+                cmd(0x1B, 0x45, 0x01)
+                wrapText(line.name, cols).forEach { txt(it) }
+                cmd(0x1B, 0x45, 0x00)
+                txt(padLR("  ${line.qty} pcs", fmtR(line.revenue), cols))
+            }
+        }
+        sep()
+        txt(padLR("Total Nota", totalNota.toString(), cols))
+        txt(padLR("Total Terjual", "${lines.sumOf { it.qty }} pcs", cols))
+        cmd(0x1B, 0x45, 0x01)
+        txt(padLR("TOTAL OMSET", fmtR(totalOmset), cols))
+        cmd(0x1B, 0x45, 0x00)
+        dsp()
+        cmd(0x0A); cmd(0x0A); cmd(0x0A)
+        cmd(0x1D, 0x56, 0x41, 0x05)
         return out.toByteArray()
     }
 }

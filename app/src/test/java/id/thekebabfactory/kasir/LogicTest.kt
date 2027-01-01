@@ -5,7 +5,9 @@ import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.data.capitalizeCategory
 import id.thekebabfactory.kasir.data.TimeFilter
 import id.thekebabfactory.kasir.print.EscPos
+import id.thekebabfactory.kasir.util.aggregateMenuSales
 import id.thekebabfactory.kasir.util.filterTransactions
+import id.thekebabfactory.kasir.util.reportPeriodLabel
 import id.thekebabfactory.kasir.util.fmtR
 import id.thekebabfactory.kasir.util.formatDate
 import id.thekebabfactory.kasir.util.formatThousands
@@ -188,5 +190,45 @@ class LogicTest {
         assertTrue(lines.all { it.length <= 32 })
         assertTrue(lines.size >= 2)
         assertEquals(32, EscPos.padLR("TOTAL", "Rp 10.000").length)
+    }
+
+    @Test
+    fun aggregateMenuSales_groupsQtyAndRevenueSortedByQty() {
+        val txs = listOf(
+            Transaction(
+                orderId = "A", date = "01/01/2027", total = 35000,
+                items = listOf(
+                    CartItem(name = "Kebab Original", price = 10000, qty = 2),
+                    CartItem(name = "Kebab Telur", price = 15000, qty = 1)
+                )
+            ),
+            Transaction(
+                orderId = "B", date = "01/01/2027", total = 30000,
+                items = listOf(
+                    CartItem(name = "Kebab Original", price = 10000, qty = 1),
+                    CartItem(name = "Kebab Double", price = 20000, qty = 1)
+                )
+            )
+        )
+        val lines = aggregateMenuSales(txs)
+        assertEquals(3, lines.size)
+        assertEquals("Kebab Original", lines[0].name)
+        assertEquals(3, lines[0].qty)
+        assertEquals(30000L, lines[0].revenue)
+        // qty sama (1): jumlah rupiah terbesar duluan
+        assertEquals("Kebab Double", lines[1].name)
+        assertEquals("Kebab Telur", lines[2].name)
+        assertEquals(5, lines.sumOf { it.qty })
+    }
+
+    @Test
+    fun reportPeriodLabel_namesPeriod() {
+        val cal = Calendar.getInstance()
+        cal.clear()
+        cal.set(2027, Calendar.JANUARY, 1, 12, 0, 0)
+        val now = cal.timeInMillis
+        assertEquals("Hari Ini · 01/01/2027", reportPeriodLabel(TimeFilter.TODAY, now = now))
+        assertEquals("Semua Periode", reportPeriodLabel(TimeFilter.ALL, now = now))
+        assertTrue(reportPeriodLabel(TimeFilter.MONTHLY, now = now).contains("2027"))
     }
 }
