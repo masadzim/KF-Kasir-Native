@@ -17,6 +17,47 @@ data class Session(
         get() = sessionToken.isNotBlank() && (role == "kasir" || role == "admin")
 }
 
+/**
+ * Fondasi peran kasir profesional (tahap aman): peran dibaca dari sesi yang
+ * sudah ada, tanpa mengubah database. Administrator tidak dikunci apa pun;
+ * kasir tidak melihat menu Laporan omset. Penyaringan data per cabang dan
+ * audit trail server menyusul setelah akun kasir + OTP aktif.
+ */
+enum class KasirRole(val label: String) {
+    ADMINISTRATOR("Administrator"),
+    KASIR("Kasir")
+}
+
+val Session.kasirRole: KasirRole
+    get() = if (role.equals("admin", ignoreCase = true) ||
+        role.equals("administrator", ignoreCase = true)
+    ) KasirRole.ADMINISTRATOR else KasirRole.KASIR
+
+val Session.isAdministrator: Boolean get() = kasirRole == KasirRole.ADMINISTRATOR
+
+/** Label peran untuk UI: role "admin" dari server tampil sebagai "Administrator". */
+val Session.roleLabel: String get() = kasirRole.label
+
+/** Laporan omset hanya untuk administrator; kasir memakai Tutup Shift. */
+val Session.canSeeReports: Boolean get() = isAdministrator
+
+/** Catatan tutup shift lokal di perangkat (belum dikirim ke database). */
+@Serializable
+data class ShiftCloseRecord(
+    val id: String = "",
+    val closedAt: String = "",
+    val kasirName: String = "",
+    val username: String = "",
+    val role: String = "",
+    val cabang: String = "",
+    val totalNota: Int = 0,
+    val totalOmset: Long = 0,
+    val cashExpected: Long = 0,
+    val cashCounted: Long = 0,
+    val difference: Long = 0,
+    val note: String = ""
+)
+
 @Serializable
 data class VariantOption(
     val nama: String = "",

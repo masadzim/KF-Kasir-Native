@@ -25,7 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Menu
@@ -68,6 +72,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.thekebabfactory.kasir.KasirViewModel
 import id.thekebabfactory.kasir.data.ReceiptAction
+import id.thekebabfactory.kasir.data.canSeeReports
+import id.thekebabfactory.kasir.data.roleLabel
 import id.thekebabfactory.kasir.print.PrinterManager
 import id.thekebabfactory.kasir.print.ReceiptPdf
 import id.thekebabfactory.kasir.print.ReportPdf
@@ -89,6 +95,7 @@ enum class NavPage(val title: String, val subtitle: String) {
     ONLINE("Pesanan Online", "Pesanan dari web & WhatsApp"),
     HISTORY("Riwayat Transaksi", "Transaksi tersimpan di perangkat"),
     REPORTS("Laporan", "Ringkasan penjualan"),
+    SHIFT("Tutup Shift", "Hitung kas akhir shift"),
     SETTINGS("Pengaturan", "Struk, printer & server")
 }
 
@@ -201,6 +208,10 @@ fun KFKasirRoot(vm: KasirViewModel = viewModel()) {
 @Composable
 private fun MainShell(vm: KasirViewModel) {
     var page by remember { mutableStateOf(NavPage.POS) }
+    // Menu sesuai peran: kasir tidak membuka Laporan omset (administrator bebas).
+    LaunchedEffect(page, vm.session?.canSeeReports) {
+        if (page == NavPage.REPORTS && vm.session?.canSeeReports != true) page = NavPage.POS
+    }
     var showCart by remember { mutableStateOf(false) }
     var showPayment by remember { mutableStateOf(false) }
     val printerState by PrinterManager.state.collectAsState()
@@ -243,6 +254,7 @@ private fun MainShell(vm: KasirViewModel) {
                     bottomBar = {
                         BottomNavBar(
                             page = page,
+                            canSeeReports = vm.session?.canSeeReports == true,
                             onlineBadge = vm.onlineBadge,
                             cartCount = vm.cartCount,
                             onSelect = { page = it },
@@ -424,6 +436,7 @@ private fun PageContent(
             NavPage.ONLINE -> OnlineScreen(vm, Modifier.fillMaxSize())
             NavPage.HISTORY -> HistoryScreen(vm, Modifier.fillMaxSize())
             NavPage.REPORTS -> ReportsScreen(vm, Modifier.fillMaxSize())
+            NavPage.SHIFT -> ShiftScreen(vm, Modifier.fillMaxSize())
             NavPage.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
         }
     }
@@ -442,7 +455,7 @@ private fun SidebarContent(
     val session = vm.session ?: return
     val displayName = session.nama.ifBlank { session.username.ifBlank { "Kasir" } }
     val initial = displayName.take(1).uppercase(Locale.ROOT).ifBlank { "K" }
-    val roleLabel = session.role.replaceFirstChar { it.uppercase(Locale.ROOT) }
+    val roleLabel = session.roleLabel
     val cabangDisplay = when {
         vm.cabangLabel.isNotBlank() -> vm.cabangLabel
         !session.idCabang.isNullOrBlank() -> session.idCabang
@@ -451,7 +464,7 @@ private fun SidebarContent(
     val identity = listOf(
         if (session.username.isNotBlank()) "@${session.username}" else "",
         roleLabel,
-        if (cabangDisplay.isNotBlank()) "Cabang: $cabangDisplay" else ""
+        "Cabang ${cabangDisplay.ifBlank { "Bajang" }}"
     ).filter { it.isNotBlank() }.joinToString(" · ")
 
     Column(
@@ -508,37 +521,16 @@ private fun SidebarContent(
                 Spacer(Modifier.width(5.dp))
                 Text("Ponorogo", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = KfOrange)
             }
-            Spacer(Modifier.height(16.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SidebarItem(Icons.Rounded.Restaurant, "Point of Sale", page == NavPage.POS, null) {
-                    onNavigate(NavPage.POS)
-                }
-                SidebarItem(Icons.Rounded.Public, "Pesanan Online", page == NavPage.ONLINE, vm.onlineBadge.takeIf { it > 0 }) {
-                    onNavigate(NavPage.ONLINE)
-                }
-                SidebarItem(Icons.Rounded.History, "Riwayat", page == NavPage.HISTORY, null) {
-                    onNavigate(NavPage.HISTORY)
-                }
-                SidebarItem(Icons.Rounded.BarChart, "Laporan", page == NavPage.REPORTS, null) {
-                    onNavigate(NavPage.REPORTS)
-                }
-                SidebarItem(Icons.Rounded.Settings, "Pengaturan", page == NavPage.SETTINGS, null) {
-                    onNavigate(NavPage.SETTINGS)
-                }
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp)
-        ) {
-            DividerLine()
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFF8FAFC))
+                    .border(1.dp, KfBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
@@ -559,28 +551,116 @@ private fun SidebarContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        identity,
-                        fontSize = 10.5.sp,
+                        "$roleLabel · Cabang ${cabangDisplay.ifBlank { "Bajang" }}",
+                        fontSize = 11.sp,
                         color = KfMuted,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFFEE2E2))
-                        .clickable { vm.requestLogout() },
-                    contentAlignment = Alignment.Center
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "MENU UTAMA",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = KfMuted,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(8.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SidebarItem(Icons.Rounded.Restaurant, "Point of Sale", page == NavPage.POS, null) {
+                    onNavigate(NavPage.POS)
+                }
+                SidebarItem(Icons.Rounded.Public, "Pesanan Online", page == NavPage.ONLINE, vm.onlineBadge.takeIf { it > 0 }) {
+                    onNavigate(NavPage.ONLINE)
+                }
+                SidebarItem(Icons.Rounded.History, "Riwayat", page == NavPage.HISTORY, null) {
+                    onNavigate(NavPage.HISTORY)
+                }
+                if (session.canSeeReports) {
+                    SidebarItem(Icons.Rounded.BarChart, "Laporan", page == NavPage.REPORTS, null) {
+                        onNavigate(NavPage.REPORTS)
+                    }
+                }
+                SidebarItem(
+                    Icons.Rounded.AccountBalanceWallet,
+                    "Tutup Shift",
+                    page == NavPage.SHIFT,
+                    null
                 ) {
+                    onNavigate(NavPage.SHIFT)
+                }
+                SidebarItem(Icons.Rounded.Settings, "Pengaturan", page == NavPage.SETTINGS, null) {
+                    onNavigate(NavPage.SETTINGS)
+                }
+            }
+            if (!session.canSeeReports) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Rounded.Logout,
-                        contentDescription = "Keluar",
-                        tint = KfRed,
-                        modifier = Modifier.size(17.dp)
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = KfMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Laporan omset khusus administrator",
+                        fontSize = 11.sp,
+                        color = KfMuted
                     )
                 }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            DividerLine()
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "STATUS",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = KfMuted,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (vm.isOnline) Color(0xFFECFDF5) else Color(0xFFFEF2F2))
+                    .border(
+                        1.dp,
+                        if (vm.isOnline) Color(0xFFA7F3D0) else Color(0xFFFECACA),
+                        RoundedCornerShape(11.dp)
+                    )
+                    .clickable { vm.syncNow() }
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    if (vm.isOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = if (vm.isOnline) KfGreen else KfRed,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    if (vm.isOnline) "Server Online" else "Server Offline",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (vm.isOnline) Color(0xFF065F46) else KfRed,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Spacer(Modifier.height(12.dp))
             Row(
@@ -609,6 +689,32 @@ private fun SidebarContent(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (printerName != null) Color(0xFF065F46) else KfMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color(0xFFFEE2E2))
+                    .clickable { vm.requestLogout() }
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Logout,
+                    contentDescription = null,
+                    tint = KfRed,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    "Keluar ($identity)",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KfRed,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -665,6 +771,7 @@ private fun SidebarItem(
 @Composable
 private fun BottomNavBar(
     page: NavPage,
+    canSeeReports: Boolean,
     onlineBadge: Int,
     cartCount: Int,
     onSelect: (NavPage) -> Unit,
@@ -690,8 +797,20 @@ private fun BottomNavBar(
             BottomItem(Icons.Rounded.History, "Riwayat", page == NavPage.HISTORY, null, Modifier.weight(1f)) {
                 onSelect(NavPage.HISTORY)
             }
-            BottomItem(Icons.Rounded.BarChart, "Laporan", page == NavPage.REPORTS, null, Modifier.weight(1f)) {
-                onSelect(NavPage.REPORTS)
+            if (canSeeReports) {
+                BottomItem(Icons.Rounded.BarChart, "Laporan", page == NavPage.REPORTS, null, Modifier.weight(1f)) {
+                    onSelect(NavPage.REPORTS)
+                }
+            } else {
+                BottomItem(
+                    Icons.Rounded.AccountBalanceWallet,
+                    "Shift",
+                    page == NavPage.SHIFT,
+                    null,
+                    Modifier.weight(1f)
+                ) {
+                    onSelect(NavPage.SHIFT)
+                }
             }
             BottomItem(Icons.Rounded.Settings, "Atur", page == NavPage.SETTINGS, null, Modifier.weight(1f)) {
                 onSelect(NavPage.SETTINGS)

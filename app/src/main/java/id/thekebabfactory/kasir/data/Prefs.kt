@@ -71,6 +71,17 @@ class Prefs(context: Context) {
         return base.copy(namaToko = namaToko, alamat = alamat, wa = wa)
     }
 
+    /** Riwayat tutup shift tersimpan lokal saja; database tidak diubah. */
+    fun loadShiftCloses(): List<ShiftCloseRecord> {
+        val raw = sp.getString(KEY_SHIFT_CLOSES, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<ShiftCloseRecord>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun saveShiftCloses(list: List<ShiftCloseRecord>) {
+        sp.edit().putString(KEY_SHIFT_CLOSES, json.encodeToString(list)).apply()
+    }
+
     fun saveStrukSettings(settings: StrukSettings) {
         sp.edit().putString(KEY_STRUK, json.encodeToString(settings)).apply()
     }
@@ -82,5 +93,6 @@ class Prefs(context: Context) {
         private const val KEY_TRANSACTIONS = "kf_transactions"
         private const val KEY_QUEUE = "kf_order_queue"
         private const val KEY_STRUK = "kf_struk_settings"
+        private const val KEY_SHIFT_CLOSES = "kf_shift_closes"
     }
 }
