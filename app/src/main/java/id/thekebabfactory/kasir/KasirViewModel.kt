@@ -24,6 +24,8 @@ import id.thekebabfactory.kasir.data.ReportJob
 import id.thekebabfactory.kasir.data.Product
 import id.thekebabfactory.kasir.data.QueuedOrder
 import id.thekebabfactory.kasir.data.Session
+import id.thekebabfactory.kasir.data.ShiftCloseRecord
+import id.thekebabfactory.kasir.data.roleLabel
 import id.thekebabfactory.kasir.data.StrukSettings
 import id.thekebabfactory.kasir.data.TimeFilter
 import id.thekebabfactory.kasir.data.ToastMsg
@@ -103,6 +105,9 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
     var activeFilter by mutableStateOf(TimeFilter.TODAY)
     var customFromMillis by mutableStateOf<Long?>(null)
     var customToMillis by mutableStateOf<Long?>(null)
+    /** Catatan tutup shift lokal (terbaru di depan). */
+    var shiftCloses by mutableStateOf(prefs.loadShiftCloses())
+        private set
     var recoveryRunning by mutableStateOf(false)
         private set
     var savingPayment by mutableStateOf(false)
@@ -804,6 +809,43 @@ class KasirViewModel(app: Application) : AndroidViewModel(app) {
         }
         historyLoading = false
         onlineLoading = false
+    }
+
+    /** Transaksi hari ini untuk tutup shift (order batal tidak dihitung). */
+    fun todayShiftTransactions(now: Long = System.currentTimeMillis()): List<Transaction> =
+        filterTransactions(transactions, TimeFilter.TODAY, null, null, now)
+            .filter { !it.status.equals("Batal", ignoreCase = true) }
+
+    /**
+     * Tutup shift tahap aman: ringkasan hari ini + hitung uang fisik dicatat
+     * lokal di perangkat, database tidak diubah. Administrator tidak dikunci;
+     * keluar setelah tutup shift hanya bila dipilih pengguna.
+     */
+    fun closeShift(cashCounted: Long, note: String, logoutAfter: Boolean) {
+        val s = session ?: return
+        val list = todayShiftTransactions()
+        val cashExpected = list.filter { it.payMethod == "cash" }.sumOf { it.total }
+        val now = System.currentTimeMillis()
+        val record = ShiftCloseRecord(
+            id = "SHIFT-$now",
+            closedAt = "${formatDate(now)} ${formatTime(now)}",
+            kasirName = s.nama.ifBlank { s.username.ifBlank { "Kasir" } },
+            username = s.username,
+            role = s.roleLabel,
+            cabang = cabangLabel.ifBlank { s.idCabang?.takeIf { it.isNotBlank() } ?: "Bajang" },
+            totalNota = list.size,
+            totalOmset = list.sumOf { it.total },
+            cashExpected = cashExpected,
+            cashCounted = cashCounted,
+            difference = cashCounted - cashExpected,
+            note = note.trim()
+        )
+        shiftCloses = listOf(record) + shiftCloses
+        prefs.saveShiftCloses(shiftCloses)
+        val selisihLabel = if (record.difference < 0) "-${fmtR(-record.difference)}"
+            else fmtR(record.difference)
+        showToast("Shift ditutup. Selisih kas $selisihLabel tercatat di perangkat.")
+        if (logoutAfter) logoutSilently()
     }
 
     fun setFilter(filter: TimeFilter) {

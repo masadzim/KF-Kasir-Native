@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
@@ -33,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -793,12 +795,22 @@ private fun ReceiptPreviewDialog(
         containerColor = Color.White,
         shape = RoundedCornerShape(20.dp),
         title = {
-            Text(
-                "Preview Struk",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.sp,
-                color = KfText
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Preview Struk",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp,
+                    color = KfText,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Tutup preview struk",
+                        tint = KfMuted
+                    )
+                }
+            }
         },
         text = {
             Column(
@@ -954,11 +966,6 @@ private fun ReceiptPreviewDialog(
                         )
                     }
                 )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tutup", color = KfMuted, fontWeight = FontWeight.SemiBold)
             }
         }
     )

@@ -1,6 +1,12 @@
 package id.thekebabfactory.kasir
 
 import id.thekebabfactory.kasir.data.CartItem
+import id.thekebabfactory.kasir.data.KasirRole
+import id.thekebabfactory.kasir.data.Session
+import id.thekebabfactory.kasir.data.canSeeReports
+import id.thekebabfactory.kasir.data.isAdministrator
+import id.thekebabfactory.kasir.data.kasirRole
+import id.thekebabfactory.kasir.data.roleLabel
 import id.thekebabfactory.kasir.data.Transaction
 import id.thekebabfactory.kasir.data.capitalizeCategory
 import id.thekebabfactory.kasir.data.TimeFilter
@@ -18,6 +24,7 @@ import id.thekebabfactory.kasir.util.parseIsoTimestamp
 import id.thekebabfactory.kasir.util.parseRupiah
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -230,5 +237,23 @@ class LogicTest {
         assertEquals("Hari Ini · 01/01/2027", reportPeriodLabel(TimeFilter.TODAY, now = now))
         assertEquals("Semua Periode", reportPeriodLabel(TimeFilter.ALL, now = now))
         assertTrue(reportPeriodLabel(TimeFilter.MONTHLY, now = now).contains("2027"))
+    }
+
+    @Test
+    fun role_adminIsAdministratorAndSeesReports() {
+        val admin = Session(sessionToken = "x", role = "admin")
+        assertEquals(KasirRole.ADMINISTRATOR, admin.kasirRole)
+        assertEquals("Administrator", admin.roleLabel)
+        assertTrue(admin.isAdministrator)
+        assertTrue(admin.canSeeReports)
+    }
+
+    @Test
+    fun role_kasirDoesNotSeeReports() {
+        val kasir = Session(sessionToken = "x", role = "kasir")
+        assertEquals(KasirRole.KASIR, kasir.kasirRole)
+        assertEquals("Kasir", kasir.roleLabel)
+        assertFalse(kasir.isAdministrator)
+        assertFalse(kasir.canSeeReports)
     }
 }
